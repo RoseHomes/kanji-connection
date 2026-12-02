@@ -13,7 +13,14 @@ from sqlalchemy import String, and_, case, cast, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from .database import publication_read_session
-from .learning_presentation import evaluate_choice, kana, make_question, overlaps, public_question
+from .learning_presentation import (
+    evaluate_choice,
+    kana,
+    make_question,
+    overlaps,
+    public_question,
+    reading_variants,
+)
 from .learning_schema import ChoiceInput
 from .models import (
     ExampleSentence,
@@ -386,6 +393,9 @@ def _items(db, rows):
         }
         if row.item_type == "kanji":
             k = kanjis[row.target_id]
+            scoped = row.context_note_th.removeprefix("ความหมายในหน่วยนี้ ").partition(" · ")[0]
+            if not k.meaning_th and row.context_note_th.startswith("ความหมายในหน่วยนี้ "):
+                k = k.model_copy(update={"meaning_th": scoped})
             result.append(KanjiItem(**common, text=k.character, meaning_th=k.meaning_th, kanji=k))
         elif row.item_type == "vocabulary":
             word = words[row.target_id]
@@ -573,14 +583,20 @@ def unit_detail(kind: PathKind, slug: Slug, unit_key: Slug, db: ReadSession):
 def _unit_questions(kind, slug, unit_key, items):
     def build(pool, question_kind):
         questions = []
+        prompts = set()
         for item in pool:
             reading = getattr(item, "reading", "")
-            incorrect = list(dict.fromkeys(
-                other.text for other in pool
-                if other.text != item.text
-                and (not reading or kana(other.reading) != kana(reading))
-                and not overlaps(other.meaning_th, item.meaning_th)
-            ))[:3]
+            candidates = [other for other in pool if (
+                other.text != item.text and (not reading or kana(reading) not in {
+                    kana(r) for r in [other.reading, *reading_variants().get(other.text, ())]
+                })
+            )]
+            distinct = [other.text for other in candidates if not overlaps(other.meaning_th, item.meaning_th)]
+            if reading and len(set(distinct)) < 2:
+                # The question requires both an exact reading and a meaning.
+                # A related meaning is safe when the attested reading differs.
+                distinct.extend(other.text for other in candidates)
+            incorrect = list(dict.fromkeys(distinct))[:3]
             if len(incorrect) < 2:
                 continue
             key = json.dumps((kind, slug, unit_key, item.type, item.id, item.text,
@@ -591,14 +607,25 @@ def _unit_questions(kind, slug, unit_key, items):
             else:
                 prompt = f"คันจิตัวใดมีความหมายว่า {item.meaning_th} ตามที่เรียนในหน่วยนี้?"
                 explanation = f"{item.text} แปลว่า {item.meaning_th}"
-            questions.append(make_question(
+            if prompt in prompts:
+                continue
+            prompts.add(prompt)
+            question = make_question(
                 key, prompt, question_kind, item.text, incorrect, explanation, str(item.id)
-            ))
+            )
+            if reading:
+                question["answer_audio"] = {"kind": "word", "text": item.text, "reading": reading}
+            elif isinstance(item, KanjiItem):
+                example = next((r for r in item.kanji.onyomi + item.kanji.kunyomi if "." not in r and "-" not in r), None)
+                if example:
+                    question["answer_audio"] = {"kind": "kanji", "text": item.text, "reading": example}
+            questions.append(question)
             if len(questions) == 5:
                 break
         return questions
 
-    words = build([x for x in items if isinstance(x, VocabularyItem) and x.meaning_th], "word")
+    words = build([x for x in items if isinstance(x, VocabularyItem) and x.meaning_th
+                   and not x.context_note_th.startswith("ความหมายในหน่วยนี้ ")], "word")
     glyphs = build([x for x in items if isinstance(x, KanjiItem) and x.meaning_th], "unit-kanji")
     return (words[:1] + glyphs[:1] + words[1:] + glyphs[1:])[:5]
 

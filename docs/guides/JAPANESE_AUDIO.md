@@ -102,6 +102,10 @@ python -X utf8 scripts/publish_japanese_audio.py verify
 
 `prepare` ตรวจ SHA-256 ของไฟล์ทั้ง 604 รายการและสร้างดัชนีสำหรับตรวจใน `private/` คำสั่ง `upload` ใช้ `audio_id` และ SHA-256 เป็นพาธ ถ้าไฟล์เดิมตรงกัน ระบบจะข้ามไป ถ้าข้อมูลไม่ตรงกัน ระบบจะแจ้งข้อผิดพลาดและเก็บไฟล์เดิมไว้ รันคำสั่งเดิมเพื่อทำต่อได้ `verify` ดาวน์โหลดผ่าน URL สาธารณะและตรวจ SHA-256 โดยใช้ URL เพียงอย่างเดียว ทั้งสองคำสั่งเขียนรายงาน JSONL ใต้ `private/audio-voicevox/`
 
+ชุด N5 ใช้ `scripts/prepare_n5_audio.py` กับคิวที่ตรวจแล้ว ตามด้วยตัวสร้าง WAV และตัวบรรจุ MP3 เดิม คำอ่านบังคับตามรูปคานะใช้เฉพาะกรณีที่ Engine เลือกอีกคำอ่านหนึ่งและมีหลักฐานรองรับ ไฟล์ `mora-retry-decisions.json` เก็บเหตุผลรายกรณี ส่วน `contexts.json` เก็บคำที่ใช้สาธิตคำอ่านแบบผูกกับบริบทและกรณีที่ยังกันไว้
+
+ผลผลิตใน `private/jlpt-n5-import/experience/audio/` มี `candidate-manifest.json`, `candidate-mapping.json` และ `playback-index.json` ชุดนี้ใช้ดัชนีแยกจาก 604 ไฟล์เดิม เปิดให้ตรวจเสียงในเครื่องผ่าน `serve_n5_experience.py` สถานะการตรวจโมระและการแปลงไฟล์แยกจากการตรวจฟังโดยผู้ผ่านเกณฑ์ หากอนุมัติให้ขึ้น Production ให้ใช้ตัวอัปโหลดเดิมโดยระบุ manifest และ mapping ของชุด N5 ให้ `verify` ตรวจ URL สาธารณะและแฮช จากนั้นเผยแพร่ดัชนี N5 ในชื่อ `japanese-audio-n5-index.json` คงดัชนีเดิมของ 30 บทไว้ และแสดงเครดิต `VOICEVOX:四国めたん`
+
 เมื่อดาวน์โหลดและตรวจครบ สคริปต์จะสร้าง `frontend/public/assets/japanese-audio-index.json` ดัชนีสาธารณะเก็บคีย์แฮชแบบใช้ร่วมกันและแบบรายบท พร้อมพาธ MP3 โดยตัดข้อความบทเรียน ข้อมูลภายใน และข้อมูลเฉลยออก หากต้องสร้างดัชนีจากไฟล์ที่อัปโหลดแล้วโดยไม่อัปโหลดซ้ำ ให้ใช้ `python -X utf8 scripts/publish_japanese_audio.py prepare --index frontend/public/assets/japanese-audio-index.json` รวมดัชนีนี้ในชุด build ของ frontend
 
 Vercel ยกเว้น `/assets/` จากกฎ rewrite ไปหน้า SPA เส้นทางเดิม `/japanese-audio/index.json` ตอบ `200` แต่ส่ง HTML ทำให้ปุ่มฟังหาย ตรวจหลังเผยแพร่ว่า `/assets/japanese-audio-index.json` ตอบ JSON รุ่น 2 หากโหลดดัชนีไม่สำเร็จ หน้าเรียนแสดงข้อความพร้อมปุ่มลองใหม่

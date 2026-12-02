@@ -244,6 +244,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it("shares an in-flight exact key lookup between matching audio rows", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const first = audioLookupKey("word", "森林", "シンリン");
+  const second = audioLookupKey("word", "森林", "しんりん");
+  expect(first).toBe(second);
+  expect(await first).toMatch(/^[a-f0-9]{32}$/);
+});
+
 it("resolves exact readings without a lesson and labels missing readings without substituting", async () => {
   await mount("shared");
   fireEvent.click(

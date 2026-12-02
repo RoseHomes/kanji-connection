@@ -9,6 +9,7 @@ import {
   AudioText,
   KanjiAudioReadings,
   KanjiReadingList,
+  KanjiReadingContexts,
   LessonAudioRow,
   type LessonAudioKind,
 } from "./lesson-audio";
@@ -225,6 +226,7 @@ export function KanjiCard({
       )}
       <p><AudioText text={item.note_th} /></p>
       {source?.study && <StudyContent card={source} focused={focused} />}
+      <KanjiReadingContexts character={item.character} />
       {source?.study && <KanjiAudioReadings
         character={item.character}
         onyomi={item.onyomi}

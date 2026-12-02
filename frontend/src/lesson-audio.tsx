@@ -17,6 +17,7 @@ export type LessonAudioKind =
 export const JAPANESE_AUDIO_ATTRIBUTION = "VOICEVOX:四国めたん";
 const bucket = "kanji-japanese-audio";
 const indexPath = "/assets/japanese-audio-index.json";
+const expansionIndexPath = "/assets/japanese-audio-n5-index.json";
 const timeoutMs = 12_000;
 
 interface PlaybackIndex {
@@ -26,13 +27,17 @@ interface PlaybackIndex {
   lessons: Record<string, Record<string, string>>;
   shared: Record<string, string>;
   files: Record<string, string>;
+  contexts?: Record<string, { text: string; reading: string }[]>;
+  local_preview?: true;
 }
 
-async function getIndex() {
-  const response = await fetch(indexPath);
+async function getIndex(path = indexPath) {
+  const response = await fetch(path);
+  const html = response.headers.get("content-type")?.includes("text/html");
+  if (path === expansionIndexPath && (response.status === 404 || html)) return null;
   if (
     !response.ok ||
-    response.headers.get("content-type")?.includes("text/html")
+    html
   )
     throw new Error("Japanese audio index is unavailable");
   const index = (await response.json()) as PlaybackIndex;
@@ -48,18 +53,26 @@ async function getIndex() {
   return index;
 }
 
-export async function audioLookupKey(
+const lookupCache = new Map<string, Promise<string>>();
+
+export function audioLookupKey(
   kind: LessonAudioKind,
   text: string,
   reading: string,
 ) {
-  const bytes = new TextEncoder().encode(
-    [kind, text.trim(), normalizeReading(reading)].join("\x1f"),
-  );
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash).slice(0, 16), (value) =>
-    value.toString(16).padStart(2, "0"),
-  ).join("");
+  const key = [kind, text.trim(), normalizeReading(reading)].join("\x1f");
+  const pending = lookupCache.get(key);
+  if (pending) return pending;
+  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
+    .then((hash) => Array.from(new Uint8Array(hash).slice(0, 16), (value) =>
+      value.toString(16).padStart(2, "0")).join(""))
+    .catch((error: unknown) => {
+      lookupCache.delete(key);
+      throw error;
+    });
+  if (lookupCache.size >= 4096) lookupCache.clear();
+  lookupCache.set(key, digest);
+  return digest;
 }
 
 function normalizeReading(reading: string) {
@@ -78,6 +91,7 @@ type PlaybackState = {
 } | null;
 interface AudioContextValue {
   index: PlaybackIndex;
+  expansion?: PlaybackIndex;
   slug?: string;
   quizOnly: boolean;
   exactOnly: boolean;
@@ -97,6 +111,7 @@ export function LessonAudio({
   enabled,
   quizOnly = false,
   exactOnly = false,
+  includeExpansion = false,
   playbackScope,
   children,
 }: {
@@ -104,6 +119,7 @@ export function LessonAudio({
   enabled: boolean;
   quizOnly?: boolean;
   exactOnly?: boolean;
+  includeExpansion?: boolean;
   playbackScope: string;
   children: ReactNode;
 }) {
@@ -111,8 +127,15 @@ export function LessonAudio({
   const active = enabled && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin);
   const index = useQuery({
     queryKey: ["japanese-lesson-audio-index"],
-    queryFn: getIndex,
+    queryFn: () => getIndex(),
     enabled: active,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const expansion = useQuery({
+    queryKey: ["japanese-n5-audio-index"],
+    queryFn: () => getIndex(expansionIndexPath),
+    enabled: active && includeExpansion,
     staleTime: Infinity,
     retry: false,
   });
@@ -186,6 +209,7 @@ export function LessonAudio({
     active && index.data
       ? {
           index: index.data,
+          expansion: includeExpansion ? expansion.data ?? undefined : undefined,
           slug,
           quizOnly,
           exactOnly,
@@ -198,10 +222,13 @@ export function LessonAudio({
   return (
     <LessonAudioContext.Provider value={value}>
       {children}
-      {active && index.isError && (
+      {active && (index.isError || (includeExpansion && expansion.isError)) && (
         <div className="lesson-audio-notice">
           เสียงภาษาญี่ปุ่นยังโหลดไม่ได้{" "}
-          <button type="button" onClick={() => void index.refetch()}>
+          <button type="button" onClick={() => {
+            if (index.isError) void index.refetch();
+            if (includeExpansion && expansion.isError) void expansion.refetch();
+          }}>
             ลองใหม่
           </button>
         </div>
@@ -278,7 +305,12 @@ export function LessonAudioRow({
         context?.index.shared[key],
     )
     .find(Boolean);
-  const path = audioId && context?.index.files[audioId];
+  const extraId = !audioId && keys?.map((key) =>
+    lesson && context?.index.lessons[lesson]?.[key] === ""
+      ? undefined : context?.expansion?.shared[key]).find(Boolean);
+  const path = audioId ? context?.index.files[audioId] :
+    extraId ? context?.expansion?.files[extraId] : undefined;
+  const preview = !!extraId && import.meta.env.DEV && context?.expansion?.local_preview;
   const ready =
     context &&
     allowed &&
@@ -313,7 +345,7 @@ export function LessonAudioRow({
           onClick={() =>
             context.toggle(
               control,
-              `${context.origin}/storage/v1/object/public/${bucket}/${path}`,
+              preview ? `/__n5_audio/${path}` : `${context.origin}/storage/v1/object/public/${bucket}/${path}`,
             )
           }
         >
@@ -339,6 +371,19 @@ export function LessonAudioRow({
       )}
     </Tag>
   );
+}
+
+export function KanjiReadingContexts({ character }: { character: string }) {
+  const words = useContext(LessonAudioContext)?.expansion?.contexts?.[character];
+  if (!words?.length) return null;
+  return <details className="reading-contexts">
+    <summary>ฟังคำอ่านในคำศัพท์</summary>
+    {words.map(({ text, reading }) => (
+      <LessonAudioRow key={`${text}:${reading}`} clip={{ kind: "word", text, reading }}>
+        <span lang="ja">{text}（{reading}）</span>
+      </LessonAudioRow>
+    ))}
+  </details>;
 }
 
 export function useStopAudioOnChange(scope: string | number | undefined) {

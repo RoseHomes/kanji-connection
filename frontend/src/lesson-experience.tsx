@@ -30,6 +30,7 @@ import {
   readPosition,
   resolveStage,
   writePosition,
+  type LessonPosition,
   type LessonStage,
 } from "./lesson-stages";
 import { ChoicePicker, SegmentedControl } from "./selection-controls";
@@ -51,6 +52,8 @@ interface UnitNavigation {
   previousHref?: string;
   nextHref?: string;
   practicePath?: string;
+  initialPosition?: LessonPosition | null;
+  onPosition?: (position: LessonPosition) => void;
 }
 
 function QuickCheck({ slug, active, unitPracticePath }: {
@@ -68,9 +71,9 @@ function QuickCheck({ slug, active, unitPracticePath }: {
   const questions = useMemo(
     () =>
       Array.isArray(q.data)
-        ? q.data.filter((q) => q.kind !== "shape").slice(0, 2)
+        ? unitPracticePath ? q.data : q.data.filter((q) => q.kind !== "shape").slice(0, 2)
         : [],
-    [q.data],
+    [q.data, unitPracticePath],
   );
   return (
     <div className="checkpoint">
@@ -84,7 +87,7 @@ function QuickCheck({ slug, active, unitPracticePath }: {
         retry={() => void q.refetch()}
       />
       {q.data && (
-        <PracticeRound questions={questions} slug={slug} variant="checkpoint" practicePath={unitPracticePath} />
+        <PracticeRound questions={questions} slug={slug} variant={unitPracticePath ? "unit" : "checkpoint"} practicePath={unitPracticePath} />
       )}
     </div>
   );
@@ -202,7 +205,8 @@ export function LessonExperience({
   const isUnit = !!unit;
   const hasUnitPractice = !!unit?.practicePath;
   const stages = useMemo(() => deriveStages(lesson, { isUnit, hasUnitPractice }), [lesson, isUnit, hasUnitPractice]);
-  const saved = useRef(readPosition(lesson.slug, isUnit)).current;
+  const saved = useRef(unit?.initialPosition === undefined
+    ? readPosition(lesson.slug, isUnit) : unit.initialPosition).current;
   const [params] = useSearchParams(),
     location = useLocation(),
     navigate = useNavigate(),
@@ -353,14 +357,16 @@ export function LessonExperience({
     }
   }, [stage.id, mode, params, legacy?.[0], pathname, navigate]);
   useEffect(() => {
-    writePosition(lesson.slug, {
+    const position = {
       mode,
       stage: stage.id,
       visited,
       card: cardIndex,
       item: stage.cards[cardIndex]?.content_id,
-    }, isUnit);
-  }, [lesson.slug, mode, stage, visited, cardIndex, isUnit]);
+    };
+    writePosition(lesson.slug, position, isUnit);
+    unit?.onPosition?.(position);
+  }, [lesson.slug, mode, stage, visited, cardIndex, isUnit, unit?.onPosition]);
   useEffect(() => {
     if (!pending.current && mode !== "guided" && navigationType !== "POP")
       return;
@@ -956,6 +962,7 @@ export function LessonExperience({
     <LessonAudio
       slug={unit ? undefined : lesson.slug}
       exactOnly={isUnit}
+      includeExpansion={isUnit}
       enabled={
         lesson.status === "published" &&
         !lesson.private_development

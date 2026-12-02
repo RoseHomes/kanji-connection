@@ -117,6 +117,11 @@ function QuizAnswerAudio({
   lesson?: LessonDetail;
   includeMeaning?: boolean;
 }) {
+  if (result.answer_audio) {
+    return <div className="quiz-answer-audio" aria-label="ฟังคำอ่านหลังตรวจคำตอบ">
+      <LessonAudioRow clip={{ ...result.answer_audio, quiz: true, hideUnavailable: true }} showText />
+    </div>;
+  }
   if (question.kind !== "reading") {
     const glyphs =
       question.kind === "glyph"
@@ -235,19 +240,19 @@ export function PracticeRound({
 }: {
   questions: PracticeQuestion[];
   slug: string;
-  variant?: "quiz" | "checkpoint";
+  variant?: "quiz" | "checkpoint" | "unit";
   practicePath?: string;
 }) {
   const { session, configured, ready } = useAuth();
   const cache = useQueryClient();
   const ownerId = session?.user.id;
-  const accountQuiz = variant === "quiz" && !!ownerId;
+  const accountQuiz = variant !== "checkpoint" && !!ownerId;
   const health = useQuery({
     queryKey: ["health"],
     queryFn: () => api<Health>("/health", { anonymous: true }),
     enabled: accountQuiz,
   });
-  const checkingSession = variant === "quiz" && configured && !ready;
+  const checkingSession = variant !== "checkpoint" && configured && !ready;
   const accountUnavailable = checkingSession || (accountQuiz && !health.data);
   const savingOwner = accountQuiz && health.data?.account_writes_enabled ? ownerId : undefined;
   const pendingAttempt = useRef<PracticeSubmission | null>(null);
@@ -270,7 +275,8 @@ export function PracticeRound({
       attempt.submissionId === id ? { ...attempt, result: saved } : attempt,
     ));
     void cache.invalidateQueries({ queryKey: ["dashboard", ownerId] });
-  }, [cache, ownerId]);
+    if (variant === "unit") void cache.invalidateQueries({ queryKey: ["unit-account", ownerId] });
+  }, [cache, ownerId, variant]);
   const saves = usePracticeSaves(savingOwner, onSaved);
   const saveStatus = (
     <>
@@ -334,10 +340,10 @@ export function PracticeRound({
         }
         const submission = pendingAttempt.current;
         submissionId = submission.id;
-        if (localResult) {
+        if (localResult || variant === "unit") {
           try {
             queuePracticeSubmission(savingOwner, submission);
-            queued = submission;
+            if (localResult) queued = submission;
           } catch {
             // Wait for server confirmation when browser storage is unavailable.
           }
@@ -412,7 +418,7 @@ export function PracticeRound({
         </span>
         <p className="eyebrow">ANOTHER CONNECTION MADE</p>
         <h2 ref={heading} tabIndex={-1}>
-          {variant === "checkpoint"
+          {variant !== "quiz"
             ? "ลองเช็กแล้ว ไปเรียนต่อได้เลย"
             : "เก่งขึ้นอีกหนึ่งความเชื่อมโยง"}
         </h2>

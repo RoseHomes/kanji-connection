@@ -17,6 +17,7 @@ from .learning_routes import router as learning_router
 from .repository import DatabaseRepository
 from .sample_repository import SampleRepository
 from .schemas import Kanji, Lesson, LessonDetail, VocabularyResponse
+from .unit_learning import router as unit_learning_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     application.include_router(router)
     application.include_router(learning_router)
     application.include_router(learning_paths_router)
+    application.include_router(unit_learning_router)
     return application
 
 

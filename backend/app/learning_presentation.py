@@ -201,6 +201,7 @@ def practice(db, settings, user, slug):
 def practice_feedback(question):
     correct = next(o for o in question["options"] if o["id"] == question["correct_option_id"])
     return {
+        **({"answer_audio": question["answer_audio"]} if "answer_audio" in question else {}),
         "correct_option_id": correct["id"],
         "correct_text": correct["text"],
         "explanation": question["explanation"],

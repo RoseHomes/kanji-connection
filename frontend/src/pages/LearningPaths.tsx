@@ -1,10 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { DataState, EmptyState, Reading } from "../components";
+import { LessonAudio } from "../lesson-audio";
 import { LessonExperience } from "../lesson-experience";
 import { Chips, PageHeading } from "../ui";
+import { UnitProgressPanel, usePathAccount, useUnitAccount, useUnitResume } from "../unit-account";
 import {
   pathInfo,
   unitLesson,
@@ -107,6 +110,7 @@ export function LearningPathList({ kind }: { kind: PathKind }) {
 
 export function LearningPathPage({ kind }: { kind: PathKind }) {
   const { slug } = useParams();
+  const progress = usePathAccount(kind, slug);
   const apiPath = `${pathsApi}/${kind}/${encodeURIComponent(slug || "")}`;
   const { base, title } = pathInfo[kind];
   const [params, setParams] = useSearchParams();
@@ -202,10 +206,21 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
           </p>
         </aside>
       )}
+      {data && kind === "category" && (
+        <p className="path-reference-meta">
+          แหล่งคำศัพท์และคันจิ · <a className="inline-link" href="https://github.com/evanclan/OpenJLPT/tree/0d1d3410bec90bd4098a7c72de820543cb4f707c">OpenJLPT และพจนานุกรม EDRDG</a>
+          {" · "}<a className="inline-link" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+        </p>
+      )}
       {data && (
         <>
           <section className="path-section" aria-labelledby="path-units-title">
             <h2 id="path-units-title">หน่วยเรียน</h2>
+            {progress.data?.resume_unit_key && (
+              <Link className="button primary" to={`${base}/${data.slug}/units/${progress.data.resume_unit_key}`}>
+                เรียนต่อจากหน่วยล่าสุด
+              </Link>
+            )}
             {data.units.length ? (
               <div className="lesson-grid">
                 {data.units.map((unit) => (
@@ -221,6 +236,8 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                     {unit.intro_th && <p>{unit.intro_th}</p>}
                     <p className="path-card-count">
                       {unit.available_count} รายการ
+                      {progress.data?.units[unit.unit_key] &&
+                        ` · เรียนแล้ว ${progress.data.units[unit.unit_key].learned}/${progress.data.units[unit.unit_key].total}`}
                     </p>
                   </Link>
                 ))}
@@ -323,6 +340,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                 {items.data.pages[0].total} รายการ
               </p>
             )}
+            <LessonAudio enabled exactOnly includeExpansion playbackScope={apiPath}>
             <div className="vocabulary-list path-item-list">
               {items.data?.pages
                 .flatMap((page) => page.items)
@@ -332,19 +350,18 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                     key={`${item.type}:${item.id}`}
                   >
                     {item.type === "kanji" ? (
-                      <Link
-                        to={`/explore/${encodeURIComponent(item.text)}`}
-                        lang="ja"
-                      >
+                      <>
                         <Reading
                           text={item.text}
+                          audioKind="kanji"
                           reading={
                             item.kanji.onyomi[0] || item.kanji.kunyomi[0] || ""
                           }
                         />
-                      </Link>
+                        <Link className="text-link" to={`/explore/${encodeURIComponent(item.text)}`}>ดูคันจิ</Link>
+                      </>
                     ) : (
-                      <Reading text={item.text} reading={item.reading} />
+                      <Reading text={item.text} reading={item.reading} audioKind={item.type === "sentence" ? "sentence" : "word"} />
                     )}
                     {item.level && (
                       <span className="count-label">N{item.level}</span>
@@ -362,6 +379,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                   </article>
                 ))}
             </div>
+            </LessonAudio>
             {items.hasNextPage && (
               <button
                 type="button"
@@ -393,6 +411,7 @@ export function LearningUnitPage({ kind }: { kind: PathKind }) {
         },
       ),
   });
+  const account = useUnitAccount(kind, slug, unitKey);
   const unit = query.data;
   if (!unit)
     return (
@@ -408,8 +427,19 @@ export function LearningUnitPage({ kind }: { kind: PathKind }) {
         />
       </div>
     );
+  return <UnitExperience key={`${kind}:${slug}:${unitKey}:${account.owner ?? "guest"}`}
+    unit={unit} path={path} account={account} />;
+}
+
+function UnitExperience({ unit, path, account }: {
+  unit: LearningUnit;
+  path: string;
+  account: ReturnType<typeof useUnitAccount>;
+}) {
   const unitHref = (key: string) => `${path}/units/${key}`;
-  const lesson = unitLesson(unit);
+  const lesson = useMemo(() => unitLesson(unit), [unit]);
+  const resume = useUnitResume(account);
+  if (account.waiting) return <div className="page section"><DataState loading error={null} retry={() => void account.refetch()} /></div>;
   return (
     <div className="page section hybrid-page learning-unit-page">
       <LessonExperience
@@ -426,10 +456,17 @@ export function LearningUnitPage({ kind }: { kind: PathKind }) {
             ? unitHref(unit.next_unit_key)
             : undefined,
           practicePath: unit.practice_available
-            ? `${pathsApi}/${kind}/${encodeURIComponent(unit.path.slug)}/units/${encodeURIComponent(unit.unit_key)}/practice`
+            ? `${pathsApi}/${unit.path.kind}/${encodeURIComponent(unit.path.slug)}/units/${encodeURIComponent(unit.unit_key)}/practice`
             : undefined,
+          initialPosition: account.owner ? resume.initialPosition : undefined,
+          onPosition: account.owner ? resume.capture : undefined,
         }}
       />
+      {resume.saving && <p role="status">กำลังบันทึกตำแหน่งเรียน</p>}
+      {resume.failure && (
+        <p role="alert">{resume.failure} <button type="button" onClick={() => void resume.retry()}>บันทึกตำแหน่งนี้อีกครั้ง</button></p>
+      )}
+      <UnitProgressPanel account={account} unit={unit} />
     </div>
   );
 }

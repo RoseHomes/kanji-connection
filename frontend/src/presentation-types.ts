@@ -18,6 +18,7 @@ export interface ChoiceResult {
   explanation: string;
   selection_explanation: string;
   persisted: boolean;
+  answer_audio?: { kind: "word" | "kanji"; text: string; reading: string };
 }
 export interface ComparisonCharacter {
   character: string;

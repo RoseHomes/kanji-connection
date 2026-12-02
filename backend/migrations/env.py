@@ -10,7 +10,11 @@ def include_object(object, name, type_, reflected, compare_to):
     return not (
         type_ == "foreign_key_constraint"
         and reflected
-        and name in {"fk_progress_auth_owner", "fk_review_auth_owner", "fk_attempt_auth_owner"}
+        and name in {
+            "fk_progress_auth_owner", "fk_review_auth_owner", "fk_attempt_auth_owner",
+            "fk_unit_positions_auth_owner", "fk_path_learned_items_auth_owner",
+            "fk_unit_quiz_attempts_auth_owner",
+        }
     )
 
 

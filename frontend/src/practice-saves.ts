@@ -40,8 +40,12 @@ function queuedSubmissions(ownerId: string): PracticeSubmission[] {
 
 export async function savePracticeSubmission(ownerId: string, submission: PracticeSubmission) {
   const { slug, questionId, choice, id } = submission;
+  const unit = /^(category|jlpt):([a-z0-9-]+):([a-z0-9-]+)$/.exec(slug);
+  const endpoint = unit
+    ? `/me/paths/${unit[1]}/${unit[2]}/units/${unit[3]}/practice/${encodeURIComponent(questionId)}/attempt`
+    : `/me/practice/${encodeURIComponent(slug)}/${encodeURIComponent(questionId)}/attempt`;
   const result = await api<ChoiceResult>(
-    `/me/practice/${encodeURIComponent(slug)}/${encodeURIComponent(questionId)}/attempt`,
+    endpoint,
     {
       ownerId,
       method: "POST",
@@ -49,6 +53,11 @@ export async function savePracticeSubmission(ownerId: string, submission: Practi
     },
   );
   if (!result.persisted) throw new Error("เซิร์ฟเวอร์ยังไม่ได้ยืนยันการบันทึก");
+  try {
+    localStorage.removeItem(storagePrefix(ownerId) + id);
+  } catch {
+    // Leaving the entry permits an idempotent replay.
+  }
   return result;
 }
 
@@ -67,11 +76,6 @@ export function usePracticeSaves(
     try {
       const result = await savePracticeSubmission(ownerId, submission);
       onSaved(submission.id, result);
-      try {
-        localStorage.removeItem(key);
-      } catch {
-        // The server committed the answer. Leaving the entry permits an idempotent replay.
-      }
       setStatuses((current) => {
         const remaining = { ...current };
         delete remaining[key];

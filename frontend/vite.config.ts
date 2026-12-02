@@ -43,6 +43,15 @@ export default defineConfig(({ mode, command }) => {
           mode === "editorial"
             ? "http://127.0.0.1:8001"
             : "http://127.0.0.1:8000",
+        ...(mode === "development" && process.env.N5_LOCAL_API === "8184"
+          ? {
+              "/assets/japanese-audio-n5-index.json": {
+                target: "http://127.0.0.1:8184",
+                rewrite: () => "/__n5_audio/index.json",
+              },
+              "/__n5_audio": "http://127.0.0.1:8184",
+            }
+          : {}),
         ...(mode === "editorial"
           ? { "/__editorial": "http://127.0.0.1:8001" }
           : {}),

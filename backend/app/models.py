@@ -208,6 +208,50 @@ class ReviewItem(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
 
 
+class UnitPosition(Base):
+    __tablename__ = "unit_positions"
+
+    owner_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    unit_id: Mapped[int] = mapped_column(ForeignKey("learning_units.id"), primary_key=True)
+    position: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PathLearnedItem(Base):
+    __tablename__ = "path_learned_items"
+    __table_args__ = (
+        CheckConstraint("(kanji_id IS NOT NULL) <> (vocabulary_id IS NOT NULL)", name="path_learned_one_target"),
+        UniqueConstraint("owner_id", "kanji_id"),
+        UniqueConstraint("owner_id", "vocabulary_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, index=True)
+    kanji_id: Mapped[int | None] = mapped_column(ForeignKey("kanjis.id"))
+    vocabulary_id: Mapped[int | None] = mapped_column(ForeignKey("vocabularies.id"))
+
+
+class UnitQuizAttempt(Base):
+    __tablename__ = "unit_quiz_attempts"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "submission_id"),
+        Index("ix_unit_attempt_owner_unit", "owner_id", "unit_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(Uuid)
+    unit_id: Mapped[int] = mapped_column(ForeignKey("learning_units.id"))
+    submission_id: Mapped[UUID] = mapped_column(Uuid)
+    question_id: Mapped[str] = mapped_column(String(80))
+    option_id: Mapped[str] = mapped_column(String(80))
+    prompt: Mapped[str] = mapped_column(Text)
+    selected: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSON)
+    correct: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class LessonKanji(Base):
     __tablename__ = "lesson_kanjis"
     lesson_id: Mapped[int] = mapped_column(ForeignKey("lessons.id"), primary_key=True)
