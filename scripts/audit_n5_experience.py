@@ -7,6 +7,8 @@ from import_learning_content import ROOT, local_engine, read_baseline, write_jso
 from sqlalchemy.orm import Session
 
 # isort: split
+from jlpt_n5_reference import load_reference, verify_file
+
 from app.expansion_import import TABLE, kana, pair, row_target
 from app.learning_paths import _unit_questions, list_paths, path_detail, unit_detail
 from app.learning_presentation import (
@@ -15,7 +17,6 @@ from app.learning_presentation import (
     public_question,
     reading_variants,
 )
-from jlpt_n5_reference import load_reference, verify_file
 
 BASE = ROOT / "private/jlpt-n5-import"
 FOLDER = BASE / "experience"
