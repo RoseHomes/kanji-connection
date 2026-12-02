@@ -178,6 +178,44 @@ def material(db_engine):
     return cat, unit, n4, n5, one, private_kanji, word, sentence, release
 
 
+def test_unit_practice_reveals_results_only_after_server_check(db_engine, material):
+    path_id, unit_id, *_ = material
+    with Session(db_engine) as db, db.begin():
+        for order, (form, reading, meaning, tier) in enumerate((
+            ("魚", "さかな", "ปลา", "free"),
+            ("犬", "いぬ", "สุนัข", "free"),
+            ("空", "そら", "ท้องฟ้า", "private"),
+        ), start=10):
+            word = Vocabulary(
+                written_form=form, reading=reading, meaning_th=meaning, provenance={},
+                status="published", access_tier=tier,
+            )
+            db.add(word)
+            db.flush()
+            db.add(LearningPathItem(
+                path_id=path_id, unit_id=unit_id, vocabulary_id=word.id, sort_order=order,
+            ))
+    settings = Settings(_env_file=None, content_source="database", enable_user_writes=False)
+    with TestClient(create_app(settings, db_engine)) as client:
+        unit = "/api/v1/learning/paths/category/public/units/unit"
+        assert client.get(unit).json()["practice_available"] is True
+        questions = client.get(f"{unit}/practice").json()
+        assert len(questions) == 3
+        question = next(q for q in questions if "ひとり" in q["prompt"])
+        assert set(question) == {"id", "prompt", "kind", "options"}
+        ids = {o["text"]: o["id"] for o in question["options"]}
+        assert set(ids) == {"一人", "犬", "魚"}
+        check = f"{unit}/practice/{question['id']}/check"
+        assert client.post(check, json={"option_id": "not-an-option"}).status_code == 422
+        wrong = client.post(check, json={"option_id": ids["犬"]}).json()
+        assert wrong["correct"] is False and wrong["correct_text"] == "一人"
+        for _ in range(2):
+            right = client.post(check, json={"option_id": ids["一人"]})
+            assert right.headers["Cache-Control"] == "private, no-store"
+            assert right.json()["correct"] is True and right.json()["persisted"] is False
+        assert client.get(f"{unit.rsplit('/', 1)[0]}/hidden/practice").status_code == 404
+
+
 def test_public_projection_pagination_and_scope(db_engine, material):
     settings = Settings(_env_file=None, content_source="database", enable_user_writes=False)
     with TestClient(create_app(settings, db_engine)) as client:

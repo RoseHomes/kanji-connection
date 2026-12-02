@@ -425,6 +425,9 @@ export function LearningUnitPage({ kind }: { kind: PathKind }) {
           nextHref: unit.next_unit_key
             ? unitHref(unit.next_unit_key)
             : undefined,
+          practicePath: unit.practice_available
+            ? `${pathsApi}/${kind}/${encodeURIComponent(unit.path.slug)}/units/${encodeURIComponent(unit.unit_key)}/practice`
+            : undefined,
         }}
       />
     </div>

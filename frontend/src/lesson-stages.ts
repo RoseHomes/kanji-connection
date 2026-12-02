@@ -23,7 +23,7 @@ export const phases: { id: Phase; label: string; hint: string }[] = [
  * each card and each non-card block is assigned once, never rewritten. */
 export function deriveStages<T extends Pick<LessonDetail, "introduction_th" | "summary_th" | "sections" | "kanjis">>(
   lesson: T,
-  { isUnit = false }: { isUnit?: boolean } = {},
+  { isUnit = false, hasUnitPractice = false }: { isUnit?: boolean; hasUnitPractice?: boolean } = {},
 ): LessonStage[] {
   const intro: LessonStage = {
     id: "discover",
@@ -140,8 +140,9 @@ export function deriveStages<T extends Pick<LessonDetail, "introduction_th" | "s
     id: "check",
     phase: "check",
     title: "ลองเช็กความเข้าใจสั้น ๆ",
-    focus:
-      "ใช้คำถามเดิมจากชุดฝึกประจำบท ไม่เพิ่มข้อสอบและไม่บันทึกคะแนน ข้ามได้โดยไม่ต้องตอบถูก",
+    focus: isUnit
+      ? "จับคู่คำศัพท์และคันจิกับความหมายที่เรียนในหน่วยนี้"
+      : "ใช้คำถามเดิมจากชุดฝึกประจำบท ไม่เพิ่มข้อสอบและไม่บันทึกคะแนน ข้ามได้โดยไม่ต้องตอบถูก",
     sections: [],
     cards: [],
     units: [],
@@ -152,7 +153,7 @@ export function deriveStages<T extends Pick<LessonDetail, "introduction_th" | "s
     ...learning,
     ...(use.sections.length ? [use] : []),
     ...(connect.sections.length ? [connect] : []),
-    ...(!isUnit && lesson.kanjis.length ? [check] : []),
+    ...((isUnit ? hasUnitPractice : lesson.kanjis.length) ? [check] : []),
     review,
   ];
 }

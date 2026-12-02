@@ -7,12 +7,14 @@ import json
 import unicodedata
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, case, cast, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from .database import publication_read_session
+from .learning_presentation import evaluate_choice, kana, make_question, overlaps, public_question
+from .learning_schema import ChoiceInput
 from .models import (
     ExampleSentence,
     JLPTAssignment,
@@ -113,7 +115,7 @@ class UnitDetail(UnitSummary):
     items: list[LearningItem]
     previous_unit_key: str | None
     next_unit_key: str | None
-    practice_available: Literal[False] = False
+    practice_available: bool = False
 
 
 def _public_paths():
@@ -557,10 +559,64 @@ def unit_detail(kind: PathKind, slug: Slug, unit_key: Slug, db: ReadSession):
         .where(LearningPathItem.unit_id == unit.id)
         .order_by(LearningPathItem.sort_order, LearningPathItem.id)
     ).all()
+    items = _items(db, rows)
     return UnitDetail(
         **_unit_summary(unit, count).model_dump(),
         path=_summaries(db, [path])[0],
-        items=_items(db, rows),
+        items=items,
         previous_unit_key=units[index - 1][0].unit_key if index else None,
         next_unit_key=units[index + 1][0].unit_key if index + 1 < len(units) else None,
+        practice_available=bool(_unit_questions(kind, slug, unit_key, items)),
     )
+
+
+def _unit_questions(kind, slug, unit_key, items):
+    def build(pool, question_kind):
+        questions = []
+        for item in pool:
+            reading = getattr(item, "reading", "")
+            incorrect = list(dict.fromkeys(
+                other.text for other in pool
+                if other.text != item.text
+                and (not reading or kana(other.reading) != kana(reading))
+                and not overlaps(other.meaning_th, item.meaning_th)
+            ))[:3]
+            if len(incorrect) < 2:
+                continue
+            key = json.dumps((kind, slug, unit_key, item.type, item.id, item.text,
+                              item.meaning_th, reading, incorrect))
+            if reading:
+                prompt = f"คำใดอ่านว่า「{reading}」และมีความหมายว่า {item.meaning_th}?"
+                explanation = f"{item.text} อ่านว่า {reading} แปลว่า {item.meaning_th}"
+            else:
+                prompt = f"คันจิตัวใดมีความหมายว่า {item.meaning_th} ตามที่เรียนในหน่วยนี้?"
+                explanation = f"{item.text} แปลว่า {item.meaning_th}"
+            questions.append(make_question(
+                key, prompt, question_kind, item.text, incorrect, explanation, str(item.id)
+            ))
+            if len(questions) == 5:
+                break
+        return questions
+
+    words = build([x for x in items if isinstance(x, VocabularyItem) and x.meaning_th], "word")
+    glyphs = build([x for x in items if isinstance(x, KanjiItem) and x.meaning_th], "unit-kanji")
+    return (words[:1] + glyphs[:1] + words[1:] + glyphs[1:])[:5]
+
+
+@router.get("/{kind}/{slug}/units/{unit_key}/practice")
+def unit_practice(kind: PathKind, slug: Slug, unit_key: Slug, db: ReadSession):
+    unit = unit_detail(kind, slug, unit_key, db)
+    return [public_question(question) for question in _unit_questions(kind, slug, unit_key, unit.items)]
+
+
+@router.post("/{kind}/{slug}/units/{unit_key}/practice/{question_id}/check")
+def check_unit_practice(
+    kind: PathKind, slug: Slug, unit_key: Slug, question_id: Annotated[str, Path(max_length=80)],
+    body: ChoiceInput, response: Response, db: ReadSession,
+):
+    unit = unit_detail(kind, slug, unit_key, db)
+    _, _, result = evaluate_choice(
+        _unit_questions(kind, slug, unit_key, unit.items), question_id, body.option_id
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return result

@@ -231,10 +231,12 @@ export function PracticeRound({
   questions,
   slug,
   variant = "quiz",
+  practicePath = `/learning/practice/${slug}`,
 }: {
   questions: PracticeQuestion[];
   slug: string;
   variant?: "quiz" | "checkpoint";
+  practicePath?: string;
 }) {
   const { session, configured, ready } = useAuth();
   const cache = useQueryClient();
@@ -350,7 +352,7 @@ export function PracticeRound({
       if (!r) {
         setBusy(true);
         r = await api<ChoiceResult>(
-          `/learning/practice/${slug}/${question.id}/check`,
+          `${practicePath}/${question.id}/check`,
           {
             method: "POST",
             body: JSON.stringify({ option_id: choice }),
@@ -528,6 +530,8 @@ export function PracticeRound({
               reading: "อ่านคำศัพท์ทั้งคำ",
               glyph: "เลือกตัวอักษร",
               shape: "สังเกตความต่าง",
+              word: "เลือกคำศัพท์",
+              "unit-kanji": "เลือกคันจิ",
             }[question.kind] || "ลองเลือกคำตอบ"}
           </span>
           <div className="quiz-prompt">
@@ -566,10 +570,10 @@ export function PracticeRound({
                   </span>
                   <span
                     className={
-                      question.kind === "glyph" ? "choice-glyph" : "choice-text"
+                      question.kind === "glyph" || question.kind === "unit-kanji" ? "choice-glyph" : "choice-text"
                     }
                     lang={
-                      question.kind === "reading" || question.kind === "glyph"
+                      ["reading", "glyph", "word", "unit-kanji"].includes(question.kind)
                         ? "ja"
                         : "th"
                     }

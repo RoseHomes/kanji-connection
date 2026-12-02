@@ -50,12 +50,19 @@ interface UnitNavigation {
   backLabel: string;
   previousHref?: string;
   nextHref?: string;
+  practicePath?: string;
 }
 
-function QuickCheck({ slug, active }: { slug: string; active: boolean }) {
+function QuickCheck({ slug, active, unitPracticePath }: {
+  slug: string;
+  active: boolean;
+  unitPracticePath?: string;
+}) {
   const q = useQuery({
     queryKey: ["practice", slug],
-    queryFn: () => api<PracticeQuestion[]>(`/learning/practice/${slug}?include_feedback=true`),
+    queryFn: () => unitPracticePath
+      ? api<PracticeQuestion[]>(unitPracticePath, { anonymous: true })
+      : api<PracticeQuestion[]>(`/learning/practice/${slug}?include_feedback=true`),
     enabled: active,
   });
   const questions = useMemo(
@@ -68,7 +75,8 @@ function QuickCheck({ slug, active }: { slug: string; active: boolean }) {
   return (
     <div className="checkpoint">
       <p className="checkpoint-note">
-        ลองได้ ข้ามได้ · ใช้คำถามจากชุดฝึกเดิม · ผลนี้ไม่รวมกับแบบฝึกหัดประจำบท
+        {unitPracticePath ? "ทบทวนสิ่งที่เรียนในหน่วยนี้ ระบบจะแสดงคำอธิบายหลังตรวจคำตอบ"
+          : "ลองได้ ข้ามได้ · ใช้คำถามจากชุดฝึกเดิม · ผลนี้ไม่รวมกับแบบฝึกหัดประจำบท"}
       </p>
       <DataState
         loading={q.isPending}
@@ -76,7 +84,7 @@ function QuickCheck({ slug, active }: { slug: string; active: boolean }) {
         retry={() => void q.refetch()}
       />
       {q.data && (
-        <PracticeRound questions={questions} slug={slug} variant="checkpoint" />
+        <PracticeRound questions={questions} slug={slug} variant="checkpoint" practicePath={unitPracticePath} />
       )}
     </div>
   );
@@ -192,7 +200,8 @@ export function LessonExperience({
   unit?: UnitNavigation;
 }) {
   const isUnit = !!unit;
-  const stages = useMemo(() => deriveStages(lesson, { isUnit }), [lesson, isUnit]);
+  const hasUnitPractice = !!unit?.practicePath;
+  const stages = useMemo(() => deriveStages(lesson, { isUnit, hasUnitPractice }), [lesson, isUnit, hasUnitPractice]);
   const saved = useRef(readPosition(lesson.slug, isUnit)).current;
   const [params] = useSearchParams(),
     location = useLocation(),
@@ -882,10 +891,11 @@ export function LessonExperience({
               </div>
             )}
             {/* Keep the optional checkpoint mounted when switching modes/stages. */}
-            {!unit && <div hidden={mode !== "guided" || stage.phase !== "check"}>
+            {(!unit || hasUnitPractice) && <div hidden={mode !== "guided" || stage.phase !== "check"}>
               <QuickCheck
                 slug={lesson.slug}
                 active={mode === "guided" && stage.phase === "check"}
+                unitPracticePath={unit?.practicePath}
               />
             </div>}
           </div>

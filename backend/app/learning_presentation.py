@@ -218,8 +218,8 @@ def public_question(question, *, include_feedback=False):
     return public
 
 
-def check_choice(db, settings, user, slug, question_id, choice_id, *, submission_id=None):
-    question = next((q for q in practice(db, settings, user, slug) if q["id"] == question_id), None)
+def evaluate_choice(questions, question_id, choice_id):
+    question = next((q for q in questions if q["id"] == question_id), None)
     if question is None:
         raise HTTPException(404, "Question unavailable")
     selected = next((o for o in question["options"] if o["id"] == choice_id), None)
@@ -234,6 +234,13 @@ def check_choice(db, settings, user, slug, question_id, choice_id, *, submission
         "selection_explanation": explanations["correct" if correct else "incorrect"],
         "persisted": False,
     }
+    return question, selected, result
+
+
+def check_choice(db, settings, user, slug, question_id, choice_id, *, submission_id=None):
+    question, selected, result = evaluate_choice(
+        practice(db, settings, user, slug), question_id, choice_id
+    )
     if submission_id is not None:
         service = Learning(db, settings, user)
         source = service.question(f"{slug}:{question['source_question_key']}")
