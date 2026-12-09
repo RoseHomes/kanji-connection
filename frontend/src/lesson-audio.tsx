@@ -18,6 +18,7 @@ export const JAPANESE_AUDIO_ATTRIBUTION = "VOICEVOX:四国めたん";
 const bucket = "kanji-japanese-audio";
 const indexPath = "/assets/japanese-audio-index.json";
 const expansionIndexPath = "/assets/japanese-audio-n5-index.json";
+const n4IndexPath = "/assets/japanese-audio-n4-index.json";
 const timeoutMs = 12_000;
 
 interface PlaybackIndex {
@@ -27,14 +28,16 @@ interface PlaybackIndex {
   lessons: Record<string, Record<string, string>>;
   shared: Record<string, string>;
   files: Record<string, string>;
-  contexts?: Record<string, { text: string; reading: string }[]>;
+  contexts?: Record<string, { text: string; reading: string; level?: number; meaning_th?: string }[]>;
+  reading_contexts?: Record<string, Record<string, { text: string; reading: string }>>;
+  note_audio?: Record<string, { text: string; reading: string }>;
   local_preview?: true;
 }
 
 async function getIndex(path = indexPath) {
   const response = await fetch(path);
   const html = response.headers.get("content-type")?.includes("text/html");
-  if (path === expansionIndexPath && (response.status === 404 || html)) return null;
+  if (path !== indexPath && (response.status === 404 || html)) return null;
   if (
     !response.ok ||
     html
@@ -92,6 +95,7 @@ type PlaybackState = {
 interface AudioContextValue {
   index: PlaybackIndex;
   expansion?: PlaybackIndex;
+  n4?: PlaybackIndex;
   slug?: string;
   quizOnly: boolean;
   exactOnly: boolean;
@@ -135,6 +139,13 @@ export function LessonAudio({
   const expansion = useQuery({
     queryKey: ["japanese-n5-audio-index"],
     queryFn: () => getIndex(expansionIndexPath),
+    enabled: active && includeExpansion,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const n4 = useQuery({
+    queryKey: ["japanese-n4-audio-index"],
+    queryFn: () => getIndex(n4IndexPath),
     enabled: active && includeExpansion,
     staleTime: Infinity,
     retry: false,
@@ -210,6 +221,7 @@ export function LessonAudio({
       ? {
           index: index.data,
           expansion: includeExpansion ? expansion.data ?? undefined : undefined,
+          n4: includeExpansion ? n4.data ?? undefined : undefined,
           slug,
           quizOnly,
           exactOnly,
@@ -222,12 +234,13 @@ export function LessonAudio({
   return (
     <LessonAudioContext.Provider value={value}>
       {children}
-      {active && (index.isError || (includeExpansion && expansion.isError)) && (
+      {active && (index.isError || (includeExpansion && (expansion.isError || n4.isError))) && (
         <div className="lesson-audio-notice">
           เสียงภาษาญี่ปุ่นยังโหลดไม่ได้{" "}
           <button type="button" onClick={() => {
             if (index.isError) void index.refetch();
             if (includeExpansion && expansion.isError) void expansion.refetch();
+            if (includeExpansion && n4.isError) void n4.refetch();
           }}>
             ลองใหม่
           </button>
@@ -274,53 +287,70 @@ export function LessonAudioRow({
     (!context.quizOnly || quiz) &&
     (!context.exactOnly || kind !== "term");
   const kana = reading || (kind === "term" ? "" : undefined);
+  const readingExample = kind === "kanji" && reading && (slug || context?.slug) === "jlpt:n4"
+    ? context?.n4?.reading_contexts?.[text]?.[reading.trim().normalize("NFC")]
+    : undefined;
+  const exampleText = readingExample?.text;
+  const exampleReading = readingExample?.reading;
   const [resolved, setResolved] = useState<{
     lookup: string;
     keys: string[];
+    exampleKey?: string;
   }>();
-  const lookup = `${kind}\x1f${fallbackKind}\x1f${text}\x1f${kana}`;
+  const lookup = JSON.stringify([kind, fallbackKind, text, kana, exampleText, exampleReading]);
   useEffect(() => {
     if (!allowed || !kind || kana === undefined || !globalThis.crypto?.subtle)
       return;
     let cancelled = false;
-    void Promise.all(
-      (fallbackKind ? [kind, fallbackKind] : [kind]).map((type) =>
-        audioLookupKey(type, text, kana),
-      ),
-    )
-      .then((keys) => {
-        if (!cancelled) setResolved({ lookup, keys });
+    void Promise.all([
+      Promise.all((fallbackKind ? [kind, fallbackKind] : [kind]).map((type) =>
+        audioLookupKey(type, text, kana))),
+      exampleText && exampleReading ? audioLookupKey("word", exampleText, exampleReading) : undefined,
+    ])
+      .then(([keys, exampleKey]) => {
+        if (!cancelled) setResolved({ lookup, keys, exampleKey });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [allowed, fallbackKind, kind, lookup, kana, text]);
+  }, [allowed, exampleReading, exampleText, fallbackKind, kind, lookup, kana, text]);
   const lesson = slug || context?.slug;
-  const keys = resolved?.lookup === lookup ? resolved.keys : undefined;
-  const audioId = keys
-    ?.map(
-      (key) =>
-        (lesson ? context?.index.lessons[lesson]?.[key] : undefined) ??
-        context?.index.shared[key],
-    )
-    .find(Boolean);
-  const extraId = !audioId && keys?.map((key) =>
-    lesson && context?.index.lessons[lesson]?.[key] === ""
-      ? undefined : context?.expansion?.shared[key]).find(Boolean);
-  const path = audioId ? context?.index.files[audioId] :
-    extraId ? context?.expansion?.files[extraId] : undefined;
-  const preview = !!extraId && import.meta.env.DEV && context?.expansion?.local_preview;
+  const resolvedLookup = resolved?.lookup === lookup ? resolved : undefined;
+  function resolveLegacyClip(key: string) {
+    if (!context) return;
+    const scoped = lesson ? context.index.lessons[lesson]?.[key] : undefined;
+    if (scoped === "") return;
+    const path = context.index.files[scoped ?? context.index.shared[key]];
+    if (path) return { path, previewPrefix: undefined };
+  }
+  function resolveExpansionClip(key: string) {
+    if (!context || (lesson && context.index.lessons[lesson]?.[key] === "")) return;
+    for (const [level, index] of [["n5", context.expansion], ["n4", context.n4]] as const) {
+      const file = index?.files[index.shared[key]];
+      if (file) return {
+        path: file,
+        previewPrefix: import.meta.env.DEV && index?.local_preview ? `/__${level}_audio/` : undefined,
+      };
+    }
+  }
+  const direct = resolvedLookup?.keys.map(resolveLegacyClip).find(Boolean)
+    ?? resolvedLookup?.keys.map(resolveExpansionClip).find(Boolean);
+  const contextual = !direct && resolvedLookup?.exampleKey
+    ? resolveLegacyClip(resolvedLookup.exampleKey) ?? resolveExpansionClip(resolvedLookup.exampleKey)
+    : undefined;
+  const selected = direct ?? contextual;
+  const path = selected?.path;
   const ready =
     context &&
     allowed &&
-    keys &&
+    resolvedLookup &&
     path &&
     /^ja\/metan-normal\/wav-[a-f0-9]{24}\/[a-f0-9]{64}\.mp3$/.test(path);
   const unavailable =
     context &&
     allowed &&
-    keys &&
+    resolvedLookup &&
     !ready &&
     !hideUnavailable &&
     kind !== "term" &&
@@ -329,12 +359,16 @@ export function LessonAudioRow({
   const state =
     context?.state?.control === control ? context.state.phase : null;
   const busy = state === "loading" || state === "playing";
-  const label = !reading || text === reading ? text : `${text} (${reading})`;
+  const label = contextual ? `${exampleText} (${exampleReading})`
+    : !reading || text === reading ? text : `${text} (${reading})`;
   return (
     <Tag className="lesson-audio-row">
       <Tag className="lesson-audio-copy">
         {children}
         {showText && ready && <span lang="ja">{text}</span>}
+        {contextual && ready && <small className="reading-audio-context">
+          ในคำว่า <span lang="ja">{exampleText}（{exampleReading}）</span>
+        </small>}
       </Tag>
       {ready && (
         <button
@@ -345,7 +379,9 @@ export function LessonAudioRow({
           onClick={() =>
             context.toggle(
               control,
-              preview ? `/__n5_audio/${path}` : `${context.origin}/storage/v1/object/public/${bucket}/${path}`,
+              selected?.previewPrefix
+                ? `${selected.previewPrefix}${path}`
+                : `${context.origin}/storage/v1/object/public/${bucket}/${path}`,
             )
           }
         >
@@ -374,13 +410,18 @@ export function LessonAudioRow({
 }
 
 export function KanjiReadingContexts({ character }: { character: string }) {
-  const words = useContext(LessonAudioContext)?.expansion?.contexts?.[character];
+  const context = useContext(LessonAudioContext);
+  const words = context?.n4?.contexts?.[character]?.length && context.slug === "jlpt:n4"
+    ? context.n4.contexts[character]
+    : context?.expansion?.contexts?.[character] ?? context?.n4?.contexts?.[character];
   if (!words?.length) return null;
   return <details className="reading-contexts">
     <summary>ฟังคำอ่านในคำศัพท์</summary>
-    {words.map(({ text, reading }) => (
+    {words.map(({ text, reading, level, meaning_th }) => (
       <LessonAudioRow key={`${text}:${reading}`} clip={{ kind: "word", text, reading }}>
         <span lang="ja">{text}（{reading}）</span>
+        {meaning_th && <span> · {meaning_th}</span>}
+        {level === 5 && <span className="count-label">พื้นฐาน N5</span>}
       </LessonAudioRow>
     ))}
   </details>;
@@ -401,7 +442,24 @@ export function AudioText({
   quiz?: boolean;
 }) {
   const context = useContext(LessonAudioContext);
-  if (!context || context.exactOnly || (context.quizOnly && !quiz)) return text;
+  if (!context || (context.quizOnly && !quiz)) return text;
+  if (context.exactOnly) {
+    const notes = context.slug === "jlpt:n4" ? context.n4?.note_audio : undefined;
+    if (!notes) return text;
+    // A parenthesized reading is part of the key, so homographs can coexist.
+    const parts = text.matchAll(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々ー]+(?:（[ぁ-ゖァ-ヺー]+）)?)/gu);
+    const examples = [...new Set(Array.from(parts, ([mention]) => mention))]
+      .filter((mention) => Object.hasOwn(notes, mention));
+    if (!examples.length) return text;
+    return <>
+      {text}
+      {examples.map((mention) => (
+        <LessonAudioRow key={mention} clip={{ kind: "word", ...notes[mention], quiz }}>
+          <span lang="ja">{mention}</span>
+        </LessonAudioRow>
+      ))}
+    </>;
+  }
   const segments = text.split(
     /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々ー]+[。！？]?)/u,
   );

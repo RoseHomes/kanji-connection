@@ -111,11 +111,18 @@ class NewContent(Model):
     credit: Credit
     usage_notes: Annotated[str, Field(max_length=2000)] = ""
     dictionary_id: Annotated[str, Field(pattern=r"^[0-9]{6,9}$")] | None = None
+    distinct_from: list[Target] = Field(default_factory=list, exclude_if=lambda rows: not rows)
     readings: dict[Literal["on", "kun", "other"], list[str]] = Field(default_factory=dict)
     strokes: int | None = Field(default=None, ge=1, le=99)
 
     @model_validator(mode="after")
     def validate_details(self):
+        if self.distinct_from and (
+            self.target.kind != "vocabulary" or not self.dictionary_id
+            or any(other.kind != "vocabulary" or other.identity() == self.target.identity()
+                   for other in self.distinct_from)
+        ):
+            raise ValueError("A reviewed vocabulary distinction must name another canonical form")
         if self.target.kind == "kanji":
             if self.dictionary_id is not None or not any(self.readings.values()):
                 raise ValueError("New kanji requires attested readings grouped by kind")
@@ -237,6 +244,8 @@ def _record_values(record, reference_evidence):
         provenance["reference_keys"] = sorted(reference_evidence)
     if record.dictionary_id:
         provenance["jmdict_id"] = record.dictionary_id
+    if record.distinct_from:
+        provenance["distinct_from"] = [t.model_dump() for t in record.distinct_from]
     if target.kind == "kanji":
         return {
             "meaning_th": record.meaning_th,
@@ -332,7 +341,10 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
             for k in evidence
             for alias in refs[k].get("aliases", [])
         }
-        if (known_aliases - {identity}) & (by_identity.keys() | new_targets.keys()):
+        distinct = {other.identity() for other in entry.distinct_from}
+        if distinct and (not evidence or not distinct <= known_aliases & by_identity.keys()):
+            raise ValueError("Reviewed distinctions require attested existing aliases")
+        if (known_aliases - {identity} - distinct) & (by_identity.keys() | new_targets.keys()):
             raise ValueError(f"Existing dictionary alias requires reconciliation: {t.key()}")
         dictionary_id = entry.dictionary_id
         if t.kind == "kanji" and evidence:
@@ -350,7 +362,7 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
                 raise ValueError("New vocabulary must carry its verified dictionary identity")
         if dictionary_id and any(
             str(w["provenance"].get("jmdict_id")) == dictionary_id
-            and row_target("vocabulary", w) != identity
+            and row_target("vocabulary", w) not in {identity, *distinct}
             for w in existing_words
         ):
             raise ValueError("Existing JMdict identity requires editorial reconciliation")

@@ -121,7 +121,7 @@ def write_json(path, value):
 def read_baseline(path):
     document = json.loads(path.read_bytes())
     if (
-        document.get("revision") not in {"0002", "0003"}
+        document.get("revision") not in {"0002", "0003", "0004"}
         or digest(document["tables"]) != document["sha256"]
     ):
         raise ValueError("Invalid canonical catalog snapshot checksum or revision")

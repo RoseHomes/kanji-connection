@@ -5,6 +5,9 @@ export const LessonReturnContext = createContext("");
 export function useLessonReturn() {
   return useContext(LessonReturnContext);
 }
+export function isN4UnitPath(path: string) {
+  return /^\/(?:jlpt\/n4\/units\/[a-z0-9-]+|categories\/[a-z0-9-]+\/units\/n4-[a-z0-9-]+)(?:$|[?#])/.test(path);
+}
 export function withLessonReturn(path: string, lesson: string) {
   if (!lesson) return path;
   return (

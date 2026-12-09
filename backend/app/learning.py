@@ -214,13 +214,18 @@ class Learning:
 
     def review(self, char, knew, expected):
         kanji = self.kanji(char)
-        row = self.review_row(kanji.id)
+        return self.schedule_review("kanji_id", kanji.id, knew, expected)
+
+    def schedule_review(self, column, target_id, knew, expected):
+        row = self.db.scalar(select(ReviewItem).filter_by(
+            owner_id=self.user.id, **{column: target_id},
+        ))
         if (row.version if row else 0) != expected:
             raise HTTPException(409, "Review changed; refresh before saving")
         if row is None:
             row = ReviewItem(
                 owner_id=self.user.id,
-                kanji_id=kanji.id,
+                **{column: target_id},
                 version=0,
                 interval_days=0,
                 reviews=0,

@@ -3,10 +3,11 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { api } from "../api";
 import { DataState, EmptyState, KanjiVisual, ReadingAudioRow } from "../components";
-import { AudioText, KanjiReadingList } from "../lesson-audio";
+import { AudioText, KanjiReadingList, LessonAudio } from "../lesson-audio";
 import type { Kanji } from "../types";
 import {
   ReturnToLesson,
+  isN4UnitPath,
   safeLessonReturn,
   withLessonReturn,
 } from "../lesson-return";
@@ -40,7 +41,7 @@ export default function KanjiDetail() {
     queryFn: () => api<Relations>(`${path}/relations`, { anonymous: true }),
     enabled: !!card.data,
   });
-  return (
+  const content = (
     <div className="page section">
       <ReturnToLesson />
       <Link className="text-link" to="/explore">
@@ -160,4 +161,9 @@ export default function KanjiDetail() {
       )}
     </div>
   );
+  return isN4UnitPath(returnTo) ? (
+    <LessonAudio enabled exactOnly includeExpansion slug="jlpt:n4" playbackScope={path}>
+      {content}
+    </LessonAudio>
+  ) : content;
 }

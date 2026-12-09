@@ -14,6 +14,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   audioLookupKey,
   LessonAudio,
+  LessonAudioRow,
   KanjiReadingList,
   type LessonAudioKind,
 } from "./lesson-audio";
@@ -416,4 +417,44 @@ it("groups ruby and the translation before the shared audio action and keeps sta
   expect(within(row).getByRole("status")).toHaveTextContent("กำลังโหลดเสียง");
   act(() => TestAudio.instances[0].onerror?.());
   expect(within(row).getByRole("status")).toHaveTextContent("เล่นเสียงไม่ได้");
+});
+
+it("plays the attested N4 example only for its mapped reading and after quiz reveal", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("Audio", TestAudio);
+  vi.stubEnv("VITE_SUPABASE_URL", "https://kanjitest.supabase.co");
+  const key = await audioLookupKey("word", "疾病", "しっぺい");
+  const asset = `wav-${"a".repeat(24)}`;
+  const filename = `ja/metan-normal/${asset}/${"b".repeat(64)}.mp3`;
+  const base = {
+    version: 2, bucket: "kanji-japanese-audio", attribution: "VOICEVOX:四国めたん",
+    lessons: {}, shared: {}, files: {},
+  };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+    url.endsWith("n4-index.json") ? {
+      ...base,
+      shared: { [key]: asset },
+      files: { [asset]: filename },
+      reading_contexts: { 病: { ヘイ: { text: "疾病", reading: "しっぺい" } } },
+    } : base,
+  )));
+  const app = (revealed: boolean) => (
+    <LessonAudio enabled includeExpansion exactOnly slug="jlpt:n4" quizOnly playbackScope="n4">
+      <LessonAudioRow clip={{ kind: "kanji", text: "病", reading: "ヘイ", quiz: revealed }}>
+        <span>ヘイ</span>
+      </LessonAudioRow>
+      <LessonAudioRow clip={{ kind: "kanji", text: "病", reading: "ビョウ", quiz: revealed }}>
+        <span>ビョウ</span>
+      </LessonAudioRow>
+    </LessonAudio>
+  );
+  const cache = new QueryClient();
+  const view = (revealed: boolean) => <QueryClientProvider client={cache}>{app(revealed)}</QueryClientProvider>;
+  const { rerender } = render(view(false));
+  expect(screen.queryByRole("button", { name: /ฟังเสียง/ })).toBeNull();
+  rerender(view(true));
+  fireEvent.click(await screen.findByRole("button", { name: "ฟังเสียง 疾病 (しっぺい)" }));
+  expect(screen.getByText("疾病（しっぺい）")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /病 \(ビョウ\)/ })).toBeNull();
+  expect(TestAudio.instances[0].url).toContain(filename);
 });

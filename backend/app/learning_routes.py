@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from .auth import CurrentUser, OptionalUser
 from .content_views import development_card, lesson_sections
 from .database import publication_read_session, read_session
 from .learning import Learning, grade_sample, public_lesson, sample_questions
-from .learning_paths import scoped_kanji_ids
+from .learning_paths import _find_path, _visible_items, scoped_kanji_ids, scoped_kanji_meaning
 from .learning_schema import (
     AnswerInput,
     ChoiceAttemptInput,
@@ -21,7 +21,7 @@ from .learning_schema import (
     ReviewInput,
     SyncInput,
 )
-from .models import KanjiRecord, LessonKanji, LessonRecord, ReviewItem
+from .models import KanjiRecord, LessonKanji, LessonRecord, ReviewItem, Vocabulary
 from .repository import DatabaseRepository
 from .sample_repository import SampleRepository
 from .schemas import LessonDetail
@@ -391,6 +391,59 @@ def review(
 ):
     return Learning(db, request.app.state.settings, user).review(
         character, body.knew, body.expected_version
+    )
+
+
+def _published_review_members(db, level):
+    path = _find_path(db, "jlpt", f"n{level}")
+    return _visible_items([path.id]).subquery()
+
+
+@router.get("/me/jlpt/{level}/review-cards")
+def jlpt_review_cards(
+    level: Annotated[int, Path(ge=1, le=5)], request: Request, user: CurrentUser, db: AccountSession,
+):
+    service = Learning(db, request.app.state.settings, user)
+    members = _published_review_members(db, level)
+    order = (members.c.unit_order, members.c.sort_order)
+    results = []
+    for kind, model, column in (("kanji", KanjiRecord, "kanji_id"),
+                                ("vocabulary", Vocabulary, "vocabulary_id")):
+        rows = db.execute(
+            select(model, ReviewItem, members.c.context_note_th)
+            .join(members, (members.c.item_type == kind) & (members.c.target_id == model.id))
+            .outerjoin(ReviewItem, (ReviewItem.owner_id == user.id) &
+                       (getattr(ReviewItem, column) == model.id))
+            .order_by(*order)
+        )
+        for item, schedule, context_note in rows:
+            meaning = scoped_kanji_meaning(item.meaning_th, context_note, level) if kind == "kanji" else item.meaning_th
+            results.append({
+                "type": kind,
+                "character": item.character if kind == "kanji" else item.written_form,
+                "vocabulary_id": item.id if kind == "vocabulary" else None,
+                "reading": item.reading if kind == "vocabulary" else None,
+                "meaning_th": meaning,
+                "onyomi": item.readings.get("on", []) if kind == "kanji" else [],
+                "kunyomi": item.readings.get("kun", []) if kind == "kanji" else [],
+                "schedule": service.serialize_review(schedule) if schedule else None,
+            })
+    return results
+
+
+@router.put("/me/jlpt/{level}/vocabulary-reviews/{vocabulary_id}")
+def review_vocabulary(
+    level: Annotated[int, Path(ge=1, le=5)],
+    vocabulary_id: Annotated[int, Path(gt=0)],
+    body: ReviewInput, request: Request, user: CurrentUser, db: AccountSession,
+):
+    members = _published_review_members(db, level)
+    if db.scalar(select(members.c.target_id).where(
+        members.c.item_type == "vocabulary", members.c.target_id == vocabulary_id,
+    )) is None:
+        raise HTTPException(404, "Card unavailable")
+    return Learning(db, request.app.state.settings, user).schedule_review(
+        "vocabulary_id", vocabulary_id, body.knew, body.expected_version,
     )
 
 

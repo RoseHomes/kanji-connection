@@ -232,6 +232,7 @@ def _visible_items(path_ids, q="", item_type=None):
                     for reading in sorted(legacy_readings)
                 ),
                 normalized_reading,
+                and_(path.jlpt_level == 4, contains(item.context_note_th, q)),
             )
         )
     return query
@@ -252,6 +253,13 @@ def _find_path(db, kind, slug):
     if path is None:
         raise HTTPException(404, "ไม่พบเส้นทางที่เผยแพร่")
     return path
+
+
+def scoped_kanji_meaning(meaning, note, level):
+    prefix = "ความหมายในหน่วยนี้ "
+    if note.startswith(prefix) and (not meaning or level == 4):
+        return note.removeprefix(prefix).partition(" · ")[0]
+    return meaning
 
 
 def scoped_kanji_ids(kind: PathKind, slug: str, include_prerequisites: bool = False):
@@ -393,8 +401,8 @@ def _items(db, rows):
         }
         if row.item_type == "kanji":
             k = kanjis[row.target_id]
-            scoped = row.context_note_th.removeprefix("ความหมายในหน่วยนี้ ").partition(" · ")[0]
-            if not k.meaning_th and row.context_note_th.startswith("ความหมายในหน่วยนี้ "):
+            scoped = scoped_kanji_meaning(k.meaning_th, row.context_note_th, row.level)
+            if scoped != k.meaning_th:
                 k = k.model_copy(update={"meaning_th": scoped})
             result.append(KanjiItem(**common, text=k.character, meaning_th=k.meaning_th, kanji=k))
         elif row.item_type == "vocabulary":

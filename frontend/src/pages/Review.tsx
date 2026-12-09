@@ -9,11 +9,11 @@ import {
   PrivateNotice,
   AccountGate,
 } from "../components";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Health } from "../types";
 import { useAuth } from "../auth";
 import type { CloudReview } from "../learning-types";
-import { KanjiReadingList, useStopAudioOnChange } from "../lesson-audio";
+import { KanjiReadingContexts, KanjiReadingList, LessonAudio, LessonAudioRow, useStopAudioOnChange } from "../lesson-audio";
 interface Card {
   character: string;
   meaning_th: string;
@@ -21,9 +21,15 @@ interface Card {
   onyomi: string[];
   schedule?: CloudReview | null;
   private_development?: boolean;
+  vocabulary_id?: number | null;
+  reading?: string | null;
 }
+const cardKey = (card: Card) => card.vocabulary_id ? `word:${card.vocabulary_id}` : card.character;
+
 export default function Review() {
   const { session, ready } = useAuth();
+  const [params] = useSearchParams();
+  const n4 = params.get("jlpt") === "4";
   if (!ready)
     return (
       <div className="page section">
@@ -37,9 +43,14 @@ export default function Review() {
         description="เข้าสู่ระบบเพื่อดูคิวทบทวนและผลการจำส่วนตัว ข้อมูลนี้จะผูกกับบัญชีของคุณเท่านั้น"
       />
     );
-  return <PersonalReview />;
+  const review = <PersonalReview key={`${session.user.id}:${n4}`} n4={n4} />;
+  return n4 ? (
+    <LessonAudio enabled exactOnly includeExpansion slug="jlpt:n4" playbackScope="review-n4">
+      {review}
+    </LessonAudio>
+  ) : review;
 }
-function PersonalReview() {
+function PersonalReview({ n4 }: { n4: boolean }) {
   const { session, ready } = useAuth();
   const cache = useQueryClient();
   const health = useQuery({
@@ -48,24 +59,28 @@ function PersonalReview() {
   });
   const cloud = !!session && health.data?.content_mode === "database";
   const readOnly = !cloud || health.data?.account_writes_enabled !== true;
-  const key = ["review-cards", session?.user.id, cloud];
+  const key = ["review-cards", session?.user.id, cloud, n4];
   const { data, isPending, error, refetch } = useQuery({
     queryKey: key,
-    queryFn: () => api<Card[]>(cloud ? "/me/review-cards" : "/kanjis"),
+    queryFn: () => n4 && !cloud
+      ? Promise.resolve([])
+      : api<Card[]>(n4 ? "/me/jlpt/4/review-cards" : cloud ? "/me/review-cards" : "/kanjis"),
     enabled: ready && !!health.data,
   });
   const [queue, setQueue] = useState<string[] | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("all");
+  const cards = data?.filter((card) => kind === "all" || (kind === "word") === !!card.vocabulary_id);
   const due =
-    data?.filter((k) => {
+    cards?.filter((k) => {
       const s = k.schedule;
       return !s || Date.parse(s.due) <= Date.now();
     }) || [];
-  const chars = queue ?? due.map((k) => k.character);
-  const card = data?.find((k) => k.character === chars[0]);
-  useStopAudioOnChange(`${card?.character}:${revealed}`);
+  const chars = queue ?? due.map(cardKey);
+  const card = cards?.find((k) => cardKey(k) === chars[0]);
+  useStopAudioOnChange(`${chars[0]}:${revealed}`);
   async function answer(knew: boolean) {
     if (!card || busy || readOnly) return;
     setBusy(true);
@@ -73,7 +88,8 @@ function PersonalReview() {
     try {
       if (cloud) {
         const result = await api<CloudReview>(
-          `/me/reviews/${encodeURIComponent(card.character)}`,
+          card.vocabulary_id ? `/me/jlpt/4/vocabulary-reviews/${card.vocabulary_id}`
+            : `/me/reviews/${encodeURIComponent(card.character)}`,
           {
             ownerId: session?.user.id,
             method: "PUT",
@@ -85,12 +101,12 @@ function PersonalReview() {
         );
         cache.setQueryData<Card[]>(key, (old) =>
           old?.map((k) =>
-            k.character === card.character ? { ...k, schedule: result } : k,
+            cardKey(k) === cardKey(card) ? { ...k, schedule: result } : k,
           ),
         );
         void cache.invalidateQueries({ queryKey: ["dashboard"] });
       }
-      setQueue(knew ? chars.slice(1) : [...chars.slice(1), card.character]);
+      setQueue(knew ? chars.slice(1) : [...chars.slice(1), cardKey(card)]);
       setRevealed(false);
     } catch (e) {
       setMessage((e as Error).message);
@@ -102,12 +118,27 @@ function PersonalReview() {
   return (
     <div className="page section review-page">
       <p className="eyebrow">A LITTLE EVERY DAY</p>
-      <h1>ให้ความทรงจำค่อย ๆ เติบโต</h1>
+      <h1>{n4 ? "ทบทวน JLPT N4" : "ให้ความทรงจำค่อย ๆ เติบโต"}</h1>
       <p className="lead">
         {cloud
           ? "แฟลชการ์ดส่วนตัว · เซิร์ฟเวอร์คำนวณกำหนดทบทวน"
           : "ตัวอย่างบัตรคำ · ยังไม่พร้อมบันทึกกับบัญชี"}
       </p>
+      {n4 && <Link to="/jlpt/n4" className="text-link">กลับไปยัง JLPT N4</Link>}
+      {n4 && data && (
+        <label className="form-field path-field">
+          <span>ชนิดแฟลชการ์ด</span>
+          <select value={kind} disabled={busy} onChange={(event) => {
+            setKind(event.target.value);
+            setQueue(null);
+            setRevealed(false);
+          }}>
+            <option value="all">ทั้งหมด</option>
+            <option value="kanji">คันจิ</option>
+            <option value="word">คำศัพท์</option>
+          </select>
+        </label>
+      )}
       <DataState
         loading={isPending || health.isPending}
         error={error || health.error}
@@ -125,7 +156,7 @@ function PersonalReview() {
       )}
       {card ? (
         <>
-          <p className="subtle">เหลือในรอบนี้ {chars.length} ตัว</p>
+          <p className="subtle">เหลือในรอบนี้ {chars.length} {n4 ? "รายการ" : "ตัว"}</p>
           <button
             className="flashcard"
             disabled={busy}
@@ -145,12 +176,18 @@ function PersonalReview() {
               <p>แตะเพื่อเปิดคำตอบ</p>
             )}
           </button>
-          {revealed && !card.private_development && (
+          {revealed && !card.private_development && card.reading && (
+            <LessonAudioRow clip={{ kind: "word", text: card.character, reading: card.reading }}>
+              <span lang="ja">{card.reading}</span>
+            </LessonAudioRow>
+          )}
+          {revealed && !card.private_development && !card.vocabulary_id && (
             <dl className="review-audio-readings">
               <dt>คุนโยมิ</dt><dd><KanjiReadingList character={card.character} readings={card.kunyomi} /></dd>
               <dt>อนโยมิ</dt><dd><KanjiReadingList character={card.character} readings={card.onyomi} /></dd>
             </dl>
           )}
+          {revealed && n4 && !card.vocabulary_id && <KanjiReadingContexts character={card.character} />}
           {revealed && (
             <div className="review-actions">
               <button
@@ -170,12 +207,12 @@ function PersonalReview() {
           )}
         </>
       ) : (
-        data &&
+        cards &&
         !error && (
           <div className="notice content-stack">
-            {data.length === 0 ? (
+            {cards.length === 0 ? (
               <>
-                <h2>ยังไม่มีบัตรคันจิที่เปิดให้เข้าถึง</h2>
+                <h2>ยังไม่มีบัตรที่เปิดให้เข้าถึง</h2>
                 <Link className="text-link" to="/lessons">
                   ดูบทเรียนและสิทธิ์ของบัญชี
                 </Link>
@@ -187,7 +224,7 @@ function PersonalReview() {
                 <div className="action-group">
                   <button
                     onClick={() => {
-                      setQueue(data.map((k) => k.character));
+                      setQueue(cards.map(cardKey));
                       setRevealed(false);
                     }}
                   >

@@ -91,19 +91,19 @@ def activate_categories(connection, baseline, plan):
     }
 
 
-def attach_audio(app, folder: Path):
+def attach_audio(app, folder: Path, *, prefix="/__n5_audio"):
     def index():
         try:
             return json.loads((folder / "playback-index.json").read_bytes())
         except FileNotFoundError:
-            raise HTTPException(404, "N5 audio preview is being prepared") from None
+            raise HTTPException(404, "Audio preview is being prepared") from None
 
-    @app.get("/__n5_audio/index.json", include_in_schema=False)
+    @app.get(f"{prefix}/index.json", include_in_schema=False)
     def audio_index():
         return {**index(), "local_preview": True}
 
     @app.get(
-        "/__n5_audio/ja/metan-normal/{audio_id}/{digest}.mp3", include_in_schema=False
+        f"{prefix}/ja/metan-normal/{{audio_id}}/{{digest}}.mp3", include_in_schema=False
     )
     def audio_file(audio_id: str, digest: str):
         if (

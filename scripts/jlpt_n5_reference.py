@@ -51,9 +51,27 @@ def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def fetch_sources(folder):
+N4_FILES = {
+    "kanji-n4.csv": (
+        "data/csv/kanji-n4.csv",
+        "2ffea76270ae4181cf78fd6c960b686ce4d3047d0bd57069fe4620e0bd8a1fc5",
+    ),
+    "vocab-n4.csv": (
+        "data/csv/vocab-n4.csv",
+        "2e8fe87d271afec8626a4083b268dd9289b5a4be0f5e243a630710ef84d27916",
+    ),
+    "vocab-n4.json": (
+        "data/json/vocab/n4.json",
+        "b38512a6dc1e06a3615f377b3e58184c4a85b6f769c2e3f58f2a4ef0e1810927",
+    ),
+    **{name: FILES[name] for name in ("NOTICE.md", "LICENSE")},
+}
+SOURCES = {4: N4_FILES, 5: FILES}
+
+
+def fetch_sources(folder, level=5):
     folder.mkdir(parents=True, exist_ok=True)
-    for name, (location, checksum) in FILES.items():
+    for name, (location, checksum) in SOURCES[level].items():
         path = folder / name
         if path.exists():
             verify_file(path, checksum)
@@ -76,7 +94,7 @@ def list_field(value):
     return list(dict.fromkeys(nfc(item) for item in value.split(";") if item.strip()))
 
 
-def read_csv(data, required):
+def read_csv(data, required, level=5):
     reader = csv.DictReader(
         io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True
     )
@@ -87,8 +105,8 @@ def read_csv(data, required):
     ):
         raise ValueError("Unexpected or duplicate CSV header")
     for number, row in enumerate(reader, 1):
-        if None in row or any(v is None for v in row.values()) or row["level"] != "N5":
-            raise ValueError(f"Invalid N5 reference row {number}")
+        if None in row or any(v is None for v in row.values()) or row["level"] != f"N{level}":
+            raise ValueError(f"Invalid N{level} reference row {number}")
         yield number, row
 
 
@@ -106,15 +124,20 @@ def dictionary_evidence(path, wanted):
             if key in wanted:
                 forms = [nfc(x.text) for x in node.findall("k_ele/keb")]
                 pairs = set()
+                kana_forms = set()
                 for reading in node.findall("r_ele"):
                     value = kana(reading.findtext("reb"))
                     restricted = [nfc(r.text) for r in reading.findall("re_restr")]
                     if reading.find("re_nokanji") is not None or not forms:
                         pairs.add((value, value))
+                        kana_forms.add(value)
                     else:
                         pairs.update((form, value) for form in restricted or forms)
+                        if not restricted:
+                            kana_forms.add(value)
                 result[key] = {
                     "pairs": sorted(pairs),
+                    "kana_forms": sorted(kana_forms),
                     "senses": [
                         {
                             "written_restrictions": [
@@ -144,13 +167,15 @@ def dictionary_evidence(path, wanted):
     }
 
 
-def load_reference(folder, jmdict):
-    raw = {name: verify_file(folder / name, sha) for name, (_, sha) in FILES.items()}
-    json_rows = json.loads(raw["vocab-n5.json"])
+def load_reference(folder, jmdict, level=5):
+    files = SOURCES[level]
+    raw = {name: verify_file(folder / name, sha) for name, (_, sha) in files.items()}
+    kanji_file, vocab_file = f"kanji-n{level}.csv", f"vocab-n{level}.csv"
+    json_rows = json.loads(raw[f"vocab-n{level}.json"])
     examples = {item["id"]: item for item in json_rows}
     vocab = list(
         read_csv(
-            raw["vocab-n5.csv"],
+            raw[vocab_file],
             (
                 "id",
                 "word",
@@ -161,6 +186,7 @@ def load_reference(folder, jmdict):
                 "example_ja",
                 "pos",
             ),
+            level,
         )
     )
     dictionary, dictionary_source = dictionary_evidence(
@@ -168,8 +194,9 @@ def load_reference(folder, jmdict):
     )
     inventory = []
     for order, row in read_csv(
-        raw["kanji-n5.csv"],
+        raw[kanji_file],
         ("character", "level", "onyomi", "kunyomi", "freq", "strokes"),
+        level,
     ):
         text = nfc(row["character"])
         Target(kind="kanji", text=text)
@@ -178,9 +205,9 @@ def load_reference(folder, jmdict):
                 "key": f"kanji:{text}",
                 "kind": "kanji",
                 "text": text,
-                "level": 5,
+                "level": level,
                 "order": order,
-                "file": "kanji-n5.csv",
+                "file": kanji_file,
                 "strokes": int(row["strokes"]),
                 "frequency": int(row["freq"]) if row["freq"] else None,
                 "readings": {
@@ -200,26 +227,42 @@ def load_reference(folder, jmdict):
             nfc(parallel["word"]),
             kana(parallel["reading"]),
             parallel["level"],
-        ) != (text, reading, "N5"):
+        ) != (text, reading, f"N{level}"):
             raise ValueError("CSV and JSON vocabulary identities differ")
         dictionary_id = row["jmdict_id"] or None
         lexeme = dictionary.get(dictionary_id, {"pairs": [], "senses": []})
-        confirmed = (text, reading) in lexeme["pairs"]
+        kana_form = level == 4 and kana(text) == reading and reading in lexeme.get("kana_forms", ())
+        stem = reading.removesuffix("する")
+        verbal_noun = (
+            level == 4 and stem != reading and kana(text) == reading
+            and stem in lexeme.get("kana_forms", ())
+            and any("aux. verb suru" in p for s in lexeme["senses"] for p in s["pos"])
+        )
+        confirmed = (text, reading) in lexeme["pairs"] or kana_form or verbal_noun
         # Reading restrictions govern possible pairs. A written alternative from the
         # CSV alone is retained for review but does not authorize an alias import.
         aliases = (
             [
                 {"text": w, "reading": r}
                 for w, r in lexeme["pairs"]
-                if (w, r) != (text, reading)
+                if (w, r) != (text, reading) and (
+                    level == 5 or r == reading or text == w
+                )
             ]
             if confirmed
             else []
         )
+        # This reviewed kana variant is the existing N5 canonical spelling.
+        if (level == 4 and text == "皆" and dictionary_id == "1202150"
+                and (text, "みんな") in lexeme["pairs"] and "みんな" in lexeme["kana_forms"]):
+            aliases.append({"text": "みんな", "reading": "みんな"})
         senses = [
             s
             for s in lexeme["senses"]
-            if (not s["written_restrictions"] or text in s["written_restrictions"])
+            if (not s["written_restrictions"] or text in s["written_restrictions"]
+                or (kana_form and any(
+                    (form, reading) in lexeme["pairs"] for form in s["written_restrictions"]
+                )))
             and (not s["reading_restrictions"] or reading in s["reading_restrictions"])
         ]
         sentence_refs = [
@@ -236,9 +279,9 @@ def load_reference(folder, jmdict):
                 "kind": "vocabulary",
                 "text": text,
                 "reading": reading,
-                "level": 5,
+                "level": level,
                 "order": order,
-                "file": "vocab-n5.csv",
+                "file": vocab_file,
                 "dictionary_id": dictionary_id,
                 "dictionary_pair_verified": confirmed,
                 "source_other_forms": list_field(row["other_forms"]),
@@ -249,28 +292,33 @@ def load_reference(folder, jmdict):
                 "example_candidates": sentence_refs,
             }
         )
+        if level == 4:
+            inventory[-1]["dictionary_match"] = (
+                "suru derivation" if verbal_noun else "kana spelling" if kana_form
+                else "exact restricted pair" if confirmed else "unresolved"
+            )
     counts = Counter(row["kind"] for row in inventory)
     if (
-        counts != {"kanji": 84, "vocabulary": 674}
+        (level == 5 and counts != {"kanji": 84, "vocabulary": 674})
         or len(examples) != len(vocab)
         or len(json_rows) != len(vocab)
     ):
-        raise ValueError(f"Pinned N5 inventory count differs: {counts}")
+        raise ValueError(f"Pinned N{level} inventory count differs: {counts}")
     if len({r["key"] for r in inventory}) != len(inventory) or len(
         {pair(r["kind"], r["text"], r.get("reading", "")) for r in inventory}
     ) != len(inventory):
         raise ValueError("Duplicate normalized reference identity")
     manifest = {
-        "counts": {"N5": dict(counts)},
+        "counts": {f"N{level}": dict(counts)},
         "inventory_sha256": digest(inventory),
         "sources": {
             name: {"url": f"{RAW}/{location}", "sha256": sha}
-            for name, (location, sha) in FILES.items()
+            for name, (location, sha) in files.items()
         },
         "dictionary": dictionary_source,
     }
     release = ReferenceRelease(
-        source_key="openjlpt",
+        source_key="openjlpt" if level == 5 else f"openjlpt-n{level}",
         version=VERSION,
         source_url=f"{REPO}/tree/{VERSION}",
         license="CC BY-SA 4.0",

@@ -83,12 +83,12 @@ def capture(output):
             revision = connection.scalar(
                 text("SELECT version_num FROM public.alembic_version")
             )
-            if revision not in {"0002", "0003"}:
+            if revision not in {"0002", "0003", "0004"}:
                 raise ValueError(
                     "Unknown catalog revision; migration is outside capture scope"
                 )
             tables = catalog_snapshot(
-                connection, CATALOG if revision == "0003" else frozenset(BOOK_TABLES)
+                connection, CATALOG if revision in {"0003", "0004"} else frozenset(BOOK_TABLES)
             )
     finally:
         engine.dispose()
@@ -126,7 +126,7 @@ def bootstrap(connection, baseline):
     config = Config(str(ROOT / "backend/alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "backend/migrations"))
     config.attributes["connection"] = connection
-    command.upgrade(config, "0003")
+    command.upgrade(config, "0004" if baseline["revision"] == "0004" else "0003")
     tables = baseline["tables"]
     for table in Base.metadata.sorted_tables:
         if table.name not in tables or not tables[table.name]:

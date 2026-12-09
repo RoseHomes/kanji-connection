@@ -4086,6 +4086,11 @@ button.disclosure-trigger {
 .lesson-audio-copy > strong:not(:only-child) {
   display: block;
 }
+.reading-audio-context {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
 .lesson-audio-row > :is(.lesson-audio-error, .audio-unavailable) {
   grid-column: 1 / -1;
   overflow-wrap: break-word;
@@ -4161,6 +4166,11 @@ button.disclosure-trigger {
 .review-audio-readings dd,
 .kanji-audio-readings dd {
   margin-inline-start: 0;
+  min-inline-size: 0;
+}
+.reading-contexts > .lesson-audio-row,
+.review-page > .lesson-audio-row {
+  margin-block: 0.25rem;
 }
 .lesson-audio-notice {
   width: min(1220px, calc(100% - 28px));
