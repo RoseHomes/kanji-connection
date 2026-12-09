@@ -40,6 +40,7 @@ afterEach(() => {
   mocks.recovering = false;
 });
 it("offers signup with email confirmation and password signin", async () => {
+  vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "");
   mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
   render(
     <MemoryRouter>

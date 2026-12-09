@@ -212,7 +212,7 @@ function PersonalReview({ n4 }: { n4: boolean }) {
           <div className="notice content-stack">
             {cards.length === 0 ? (
               <>
-                <h2>ยังไม่มีบัตรที่เปิดให้เข้าถึง</h2>
+                <h2>{n4 ? "ยังไม่มีบัตรที่เปิดให้เข้าถึง" : "ยังไม่มีบัตรคันจิที่เปิดให้เข้าถึง"}</h2>
                 <Link className="text-link" to="/lessons">
                   ดูบทเรียนและสิทธิ์ของบัญชี
                 </Link>
