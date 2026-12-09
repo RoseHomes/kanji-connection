@@ -69,9 +69,9 @@ CATEGORY_TOPICS = {
 }
 
 
-def meanings(filename, rows):
+def meanings(filename, rows, *, editorial=EDITORIAL):
     result = {}
-    lines = (EDITORIAL / filename).read_text(encoding="utf-8").splitlines()
+    lines = (editorial / filename).read_text(encoding="utf-8").splitlines()
     for line, row in zip(lines, rows, strict=True):
         order, text, gloss = line.split("|")
         if int(order) != row["order"] or text != row["text"] or not gloss:

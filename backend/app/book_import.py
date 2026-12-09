@@ -49,14 +49,31 @@ def apply_bundle(session: Session, bundle: Bundle):
     return insert_rows(session, bundle.operations)
 
 
-def insert_rows(session: Session, operations):
+def insert_rows(session: Session, operations, *, batch_catalog=False):
     """Resolve and insert a caller-validated natural-key plan without committing."""
     inserted = {}
     skipped = {}
     conflicts = []
     cache = {}
+    table_rows = {}
+    indexes = {}
+    active_table = None
     order = {table.name: index for index, table in enumerate(Base.metadata.sorted_tables)}
     operations = sorted(operations, key=lambda op: order[op["table"]])
+
+    def find(table, model, key):
+        if not batch_catalog:
+            return session.scalar(select(model).filter_by(**key))
+        columns = tuple(sorted(key))
+        index_key = (table, columns)
+        if table not in table_rows:
+            table_rows[table] = list(session.scalars(select(model)))
+        if index_key not in indexes:
+            indexes[index_key] = {
+                tuple(getattr(record, column) for column in columns): record
+                for record in table_rows[table]
+            }
+        return indexes[index_key].get(tuple(key[column] for column in columns))
 
     def resolve(value):
         if not isinstance(value, dict) or "$ref" not in value:
@@ -67,24 +84,38 @@ def insert_rows(session: Session, operations):
         row = cache.get(identity)
         if row is None:
             model = MODELS[spec["table"]]
-            row = session.scalar(select(model).filter_by(**key))
+            row = find(spec["table"], model, key)
         if row is None:
             raise ValueError(f"Unresolved foreign key in {spec['table']}")
+        if batch_catalog and getattr(row, spec["column"]) is None:
+            session.flush()
         return getattr(row, spec["column"])
 
     for op in operations:
-        model = MODELS[op["table"]]
-        if op["table"] in {"user_progress", "review_items", "quiz_attempts"}:
+        table = op["table"]
+        model = MODELS[table]
+        if table in {"user_progress", "review_items", "quiz_attempts"}:
             raise ValueError("Book import cannot touch user data")
+        if batch_catalog and active_table != table:
+            session.flush()
+            active_table = table
         key = {k: resolve(v) for k, v in op["key"].items()}
         values = {k: resolve(v) for k, v in op["values"].items()}
-        identity = (op["table"], tuple(sorted(key.items())))
-        row = session.scalar(select(model).filter_by(**key))
+        identity = (table, tuple(sorted(key.items())))
+        row = cache.get(identity) if batch_catalog else None
+        if row is None:
+            row = find(table, model, key)
         if row is None:
             row = model(**key, **values)
             session.add(row)
-            session.flush()
-            inserted[op["table"]] = inserted.get(op["table"], 0) + 1
+            if batch_catalog:
+                table_rows[table].append(row)
+                for (indexed_table, columns), index in indexes.items():
+                    if indexed_table == table:
+                        index[tuple(getattr(row, column) for column in columns)] = row
+            else:
+                session.flush()
+            inserted[table] = inserted.get(table, 0) + 1
         else:
             skipped[op["table"]] = skipped.get(op["table"], 0) + 1
             differences = [field for field, value in values.items() if getattr(row, field) != value]
@@ -98,4 +129,6 @@ def insert_rows(session: Session, operations):
                     }
                 )
         cache[identity] = row
+    if batch_catalog:
+        session.flush()
     return {"inserted": inserted, "skipped": skipped, "conflicts": conflicts}

@@ -35,7 +35,7 @@ import {
 } from "./lesson-stages";
 import { ChoicePicker, SegmentedControl } from "./selection-controls";
 import { Disclosure } from "./disclosure";
-import { isN4UnitPath, LessonReturnContext, withLessonReturn } from "./lesson-return";
+import { LessonReturnContext, unitAudioSlug, withLessonReturn } from "./lesson-return";
 import { PracticeRound } from "./pages/Quiz";
 import { LessonSaveProgress } from "./lesson-save-progress";
 import { LessonAudio, LessonAudioRow } from "./lesson-audio";
@@ -960,7 +960,7 @@ export function LessonExperience({
   );
   return (
     <LessonAudio
-      slug={unit ? (isN4UnitPath(unit.pathname) ? "jlpt:n4" : undefined) : lesson.slug}
+      slug={unit ? unitAudioSlug(unit.pathname) : lesson.slug}
       exactOnly={isUnit}
       includeExpansion={isUnit}
       enabled={

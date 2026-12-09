@@ -66,7 +66,42 @@ N4_FILES = {
     ),
     **{name: FILES[name] for name in ("NOTICE.md", "LICENSE")},
 }
-SOURCES = {4: N4_FILES, 5: FILES}
+N3_FILES = {
+    "kanji-n3.csv": (
+        "data/csv/kanji-n3.csv",
+        "d63c9fc57b06fad9c77e6a9e606eddb2c5eaac11c252d654a4e47ca32fde2575",
+    ),
+    "vocab-n3.csv": (
+        "data/csv/vocab-n3.csv",
+        "46ba72fbc08c193f207648e4eea9a7879afb3b2638d74c4f5edd773c867892ba",
+    ),
+    "vocab-n3.json": (
+        "data/json/vocab/n3.json",
+        "17ca6bcbba9d212c3c9d38c38cecc2adef0fd8718cb7157bb48dd9d3a1724948",
+    ),
+    **{name: FILES[name] for name in ("NOTICE.md", "LICENSE")},
+}
+SOURCES = {3: N3_FILES, 4: N4_FILES, 5: FILES}
+N3_SOURCE_CONSTRUCTION = "https://www.kyozai.jpf.go.jp/kyozai/material/BMA00001/ja/render.do"
+
+
+def n3_reviewed_forms(text, reading, lexeme):
+    """Return attested spelling and inflection links used in the N3 editorial review."""
+    kana_forms = set(lexeme.get("kana_forms", ()))
+    pos = {p for sense in lexeme["senses"] for p in sense["pos"]}
+    forms = set()
+    if text in ("あっ", "あんまり", "いえ", "じゃあ", "明後日"):
+        forms.update((r, r) for r in kana_forms - {reading})
+    if text == "コンピューター" and "こんぴゅーた" in kana_forms:
+        forms.add(("コンピュータ", "こんぴゅーた"))
+    if text in ("挨拶", "怪我", "喧嘩", "コピー", "びっくり") and (
+        reading in kana_forms and any("aux. verb suru" in p for p in pos)
+    ):
+        form = text if text == "コピー" else reading
+        forms.add((form + "する", reading + "する"))
+    if text == "ゆっくり" and reading in kana_forms and any("the 'to' particle" in p for p in pos):
+        forms.add(("ゆっくりと", "ゆっくりと"))
+    return forms
 
 
 def fetch_sources(folder, level=5):
@@ -231,14 +266,19 @@ def load_reference(folder, jmdict, level=5):
             raise ValueError("CSV and JSON vocabulary identities differ")
         dictionary_id = row["jmdict_id"] or None
         lexeme = dictionary.get(dictionary_id, {"pairs": [], "senses": []})
-        kana_form = level == 4 and kana(text) == reading and reading in lexeme.get("kana_forms", ())
+        kana_form = level in (3, 4) and kana(text) == reading and reading in lexeme.get("kana_forms", ())
         stem = reading.removesuffix("する")
         verbal_noun = (
-            level == 4 and stem != reading and kana(text) == reading
+            level in (3, 4) and stem != reading and kana(text) == reading
             and stem in lexeme.get("kana_forms", ())
             and any("aux. verb suru" in p for s in lexeme["senses"] for p in s["pos"])
         )
-        confirmed = (text, reading) in lexeme["pairs"] or kana_form or verbal_noun
+        construction = (
+            level == 3 and text == reading == "よると" and dictionary_id == "1168660"
+            and ("依る", "よる") in lexeme["pairs"]
+            and any("to be based on" in s["gloss_en"] for s in lexeme["senses"])
+        )
+        confirmed = (text, reading) in lexeme["pairs"] or kana_form or verbal_noun or construction
         # Reading restrictions govern possible pairs. A written alternative from the
         # CSV alone is retained for review but does not authorize an alias import.
         aliases = (
@@ -256,6 +296,12 @@ def load_reference(folder, jmdict, level=5):
         if (level == 4 and text == "皆" and dictionary_id == "1202150"
                 and (text, "みんな") in lexeme["pairs"] and "みんな" in lexeme["kana_forms"]):
             aliases.append({"text": "みんな", "reading": "みんな"})
+        if level == 3 and confirmed:
+            reviewed = n3_reviewed_forms(text, reading, lexeme)
+            if construction:
+                reviewed.add(("によると", "によると"))
+            existing = {(a["text"], a["reading"]) for a in aliases}
+            aliases.extend({"text": w, "reading": r} for w, r in sorted(reviewed - existing))
         senses = [
             s
             for s in lexeme["senses"]
@@ -292,14 +338,18 @@ def load_reference(folder, jmdict, level=5):
                 "example_candidates": sentence_refs,
             }
         )
-        if level == 4:
+        if level in (3, 4):
             inventory[-1]["dictionary_match"] = (
                 "suru derivation" if verbal_noun else "kana spelling" if kana_form
                 else "exact restricted pair" if confirmed else "unresolved"
             )
+        if construction:
+            inventory[-1]["dictionary_match"] = "attested construction from JMdict 1168660"
+            inventory[-1]["external_evidence"] = N3_SOURCE_CONSTRUCTION
     counts = Counter(row["kind"] for row in inventory)
     if (
         (level == 5 and counts != {"kanji": 84, "vocabulary": 674})
+        or (level == 3 and counts != {"kanji": 387, "vocabulary": 1659})
         or len(examples) != len(vocab)
         or len(json_rows) != len(vocab)
     ):

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { api } from "../api";
@@ -29,7 +29,8 @@ const cardKey = (card: Card) => card.vocabulary_id ? `word:${card.vocabulary_id}
 export default function Review() {
   const { session, ready } = useAuth();
   const [params] = useSearchParams();
-  const n4 = params.get("jlpt") === "4";
+  const filter = params.get("jlpt");
+  const level = filter === "3" || filter === "4" ? filter : null;
   if (!ready)
     return (
       <div className="page section">
@@ -43,14 +44,14 @@ export default function Review() {
         description="เข้าสู่ระบบเพื่อดูคิวทบทวนและผลการจำส่วนตัว ข้อมูลนี้จะผูกกับบัญชีของคุณเท่านั้น"
       />
     );
-  const review = <PersonalReview key={`${session.user.id}:${n4}`} n4={n4} />;
-  return n4 ? (
-    <LessonAudio enabled exactOnly includeExpansion slug="jlpt:n4" playbackScope="review-n4">
+  const review = <PersonalReview key={`${session.user.id}:${level}`} level={level} />;
+  return level ? (
+    <LessonAudio enabled exactOnly includeExpansion slug={`jlpt:n${level}`} playbackScope={`review-n${level}`}>
       {review}
     </LessonAudio>
   ) : review;
 }
-function PersonalReview({ n4 }: { n4: boolean }) {
+function PersonalReview({ level }: { level: "3" | "4" | null }) {
   const { session, ready } = useAuth();
   const cache = useQueryClient();
   const health = useQuery({
@@ -59,12 +60,12 @@ function PersonalReview({ n4 }: { n4: boolean }) {
   });
   const cloud = !!session && health.data?.content_mode === "database";
   const readOnly = !cloud || health.data?.account_writes_enabled !== true;
-  const key = ["review-cards", session?.user.id, cloud, n4];
+  const key = ["review-cards", session?.user.id, cloud, level];
   const { data, isPending, error, refetch } = useQuery({
     queryKey: key,
-    queryFn: () => n4 && !cloud
+    queryFn: () => level && !cloud
       ? Promise.resolve([])
-      : api<Card[]>(n4 ? "/me/jlpt/4/review-cards" : cloud ? "/me/review-cards" : "/kanjis"),
+      : api<Card[]>(level ? `/me/jlpt/${level}/review-cards` : cloud ? "/me/review-cards" : "/kanjis"),
     enabled: ready && !!health.data,
   });
   const [queue, setQueue] = useState<string[] | null>(null);
@@ -88,7 +89,7 @@ function PersonalReview({ n4 }: { n4: boolean }) {
     try {
       if (cloud) {
         const result = await api<CloudReview>(
-          card.vocabulary_id ? `/me/jlpt/4/vocabulary-reviews/${card.vocabulary_id}`
+          card.vocabulary_id ? `/me/jlpt/${level}/vocabulary-reviews/${card.vocabulary_id}`
             : `/me/reviews/${encodeURIComponent(card.character)}`,
           {
             ownerId: session?.user.id,
@@ -118,14 +119,14 @@ function PersonalReview({ n4 }: { n4: boolean }) {
   return (
     <div className="page section review-page">
       <p className="eyebrow">A LITTLE EVERY DAY</p>
-      <h1>{n4 ? "ทบทวน JLPT N4" : "ให้ความทรงจำค่อย ๆ เติบโต"}</h1>
+      <h1>{level ? `ทบทวน JLPT N${level}` : "ให้ความทรงจำค่อย ๆ เติบโต"}</h1>
       <p className="lead">
         {cloud
           ? "แฟลชการ์ดส่วนตัว · เซิร์ฟเวอร์คำนวณกำหนดทบทวน"
           : "ตัวอย่างบัตรคำ · ยังไม่พร้อมบันทึกกับบัญชี"}
       </p>
-      {n4 && <Link to="/jlpt/n4" className="text-link">กลับไปยัง JLPT N4</Link>}
-      {n4 && data && (
+      {level && <Link to={`/jlpt/n${level}`} className="text-link">กลับไปยัง JLPT N{level}</Link>}
+      {level && data && (
         <label className="form-field path-field">
           <span>ชนิดแฟลชการ์ด</span>
           <select value={kind} disabled={busy} onChange={(event) => {
@@ -156,7 +157,7 @@ function PersonalReview({ n4 }: { n4: boolean }) {
       )}
       {card ? (
         <>
-          <p className="subtle">เหลือในรอบนี้ {chars.length} {n4 ? "รายการ" : "ตัว"}</p>
+          <p className="subtle">เหลือในรอบนี้ {chars.length} {level ? "รายการ" : "ตัว"}</p>
           <button
             className="flashcard"
             disabled={busy}
@@ -187,7 +188,7 @@ function PersonalReview({ n4 }: { n4: boolean }) {
               <dt>อนโยมิ</dt><dd><KanjiReadingList character={card.character} readings={card.onyomi} /></dd>
             </dl>
           )}
-          {revealed && n4 && !card.vocabulary_id && <KanjiReadingContexts character={card.character} />}
+          {revealed && level && !card.vocabulary_id && <KanjiReadingContexts character={card.character} />}
           {revealed && (
             <div className="review-actions">
               <button
@@ -212,7 +213,7 @@ function PersonalReview({ n4 }: { n4: boolean }) {
           <div className="notice content-stack">
             {cards.length === 0 ? (
               <>
-                <h2>{n4 ? "ยังไม่มีบัตรที่เปิดให้เข้าถึง" : "ยังไม่มีบัตรคันจิที่เปิดให้เข้าถึง"}</h2>
+                <h2>{level ? "ยังไม่มีบัตรที่เปิดให้เข้าถึง" : "ยังไม่มีบัตรคันจิที่เปิดให้เข้าถึง"}</h2>
                 <Link className="text-link" to="/lessons">
                   ดูบทเรียนและสิทธิ์ของบัญชี
                 </Link>

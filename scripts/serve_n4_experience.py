@@ -112,13 +112,15 @@ def check_publication(session, plan):
     return result
 
 
-def activate(engine, baseline, plan, inventory, release, *, rehearsal, bootstrap_empty):
+def activate(engine, baseline, plan, inventory, release, *, rehearsal, bootstrap_empty, batch_catalog=False):
     with engine.connect() as connection:
         transaction = connection.begin()
         try:
             connection.execute(text("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"))
             connection.execute(text("SET LOCAL lock_timeout = '5s'"))
             connection.execute(text("SET LOCAL statement_timeout = '120s'"))
+            if batch_catalog:
+                connection.execute(text("SET LOCAL jit = off"))
             connection.execute(text("SELECT pg_advisory_xact_lock(73911, 3005)"))
             if bootstrap_empty:
                 bootstrap(connection, baseline)
@@ -142,8 +144,12 @@ def activate(engine, baseline, plan, inventory, release, *, rehearsal, bootstrap
                 public_before = [
                     p.model_dump() for p in list_paths(session, None, 0, 100)
                 ]
-                first = apply_plan(session, plan, inventory, trusted_release=release)
-                repeated = apply_plan(session, plan, inventory, trusted_release=release)
+                first = apply_plan(
+                    session, plan, inventory, trusted_release=release, batch_catalog=batch_catalog
+                )
+                repeated = apply_plan(
+                    session, plan, inventory, trusted_release=release, batch_catalog=batch_catalog
+                )
                 if repeated["inserted"] or repeated["conflicts"]:
                     raise ValueError("Staging is not idempotent")
                 if public_before != [

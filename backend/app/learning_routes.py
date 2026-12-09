@@ -10,7 +10,13 @@ from .auth import CurrentUser, OptionalUser
 from .content_views import development_card, lesson_sections
 from .database import publication_read_session, read_session
 from .learning import Learning, grade_sample, public_lesson, sample_questions
-from .learning_paths import _find_path, _visible_items, scoped_kanji_ids, scoped_kanji_meaning
+from .learning_paths import (
+    _find_path,
+    _visible_items,
+    scoped_kanji_ids,
+    scoped_kanji_meaning,
+    scoped_meaning,
+)
 from .learning_schema import (
     AnswerInput,
     ChoiceAttemptInput,
@@ -417,7 +423,10 @@ def jlpt_review_cards(
             .order_by(*order)
         )
         for item, schedule, context_note in rows:
-            meaning = scoped_kanji_meaning(item.meaning_th, context_note, level) if kind == "kanji" else item.meaning_th
+            meaning = (
+                scoped_kanji_meaning(item.meaning_th, context_note, level) if kind == "kanji"
+                else scoped_meaning(item.meaning_th, context_note, level == 3)
+            )
             results.append({
                 "type": kind,
                 "character": item.character if kind == "kanji" else item.written_form,

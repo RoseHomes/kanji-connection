@@ -232,7 +232,7 @@ def _visible_items(path_ids, q="", item_type=None):
                     for reading in sorted(legacy_readings)
                 ),
                 normalized_reading,
-                and_(path.jlpt_level == 4, contains(item.context_note_th, q)),
+                and_(path.jlpt_level.in_((3, 4)), contains(item.context_note_th, q)),
             )
         )
     return query
@@ -255,11 +255,17 @@ def _find_path(db, kind, slug):
     return path
 
 
-def scoped_kanji_meaning(meaning, note, level):
-    prefix = "ความหมายในหน่วยนี้ "
-    if note.startswith(prefix) and (not meaning or level == 4):
-        return note.removeprefix(prefix).partition(" · ")[0]
+SCOPE_MEANING_PREFIX = "ความหมายในหน่วยนี้ "
+
+
+def scoped_meaning(meaning, note, use_scope):
+    if use_scope and note.startswith(SCOPE_MEANING_PREFIX):
+        return note.removeprefix(SCOPE_MEANING_PREFIX).partition(" · ")[0]
     return meaning
+
+
+def scoped_kanji_meaning(meaning, note, level):
+    return scoped_meaning(meaning, note, not meaning or level in (3, 4))
 
 
 def scoped_kanji_ids(kind: PathKind, slug: str, include_prerequisites: bool = False):
@@ -411,7 +417,7 @@ def _items(db, rows):
                 VocabularyItem(
                     **common,
                     text=word.written_form,
-                    meaning_th=word.meaning_th,
+                    meaning_th=scoped_meaning(word.meaning_th, row.context_note_th, row.level == 3),
                     reading=word.reading,
                     usage_notes=word.usage_notes,
                 )
@@ -633,7 +639,7 @@ def _unit_questions(kind, slug, unit_key, items):
         return questions
 
     words = build([x for x in items if isinstance(x, VocabularyItem) and x.meaning_th
-                   and not x.context_note_th.startswith("ความหมายในหน่วยนี้ ")], "word")
+                   and (x.level == 3 or not x.context_note_th.startswith(SCOPE_MEANING_PREFIX))], "word")
     glyphs = build([x for x in items if isinstance(x, KanjiItem) and x.meaning_th], "unit-kanji")
     return (words[:1] + glyphs[:1] + words[1:] + glyphs[1:])[:5]
 

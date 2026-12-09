@@ -5,8 +5,9 @@ export const LessonReturnContext = createContext("");
 export function useLessonReturn() {
   return useContext(LessonReturnContext);
 }
-export function isN4UnitPath(path: string) {
-  return /^\/(?:jlpt\/n4\/units\/[a-z0-9-]+|categories\/[a-z0-9-]+\/units\/n4-[a-z0-9-]+)(?:$|[?#])/.test(path);
+export function unitAudioSlug(path: string) {
+  const match = /^\/(?:jlpt\/(n[34])\/units\/[a-z0-9-]+|categories\/[a-z0-9-]+\/units\/(n[34])-[a-z0-9-]+)(?:$|[?#])/.exec(path);
+  return match ? `jlpt:${match[1] ?? match[2]}` : undefined;
 }
 export function withLessonReturn(path: string, lesson: string) {
   if (!lesson) return path;

@@ -264,7 +264,7 @@ def _record_values(record, reference_evidence):
     }
 
 
-def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
+def apply_plan(session, plan, reference_rows=(), *, trusted_release=None, batch_catalog=False):
     """Validate then stage one atomic batch. Caller owns the outer commit/rollback."""
     reference_rows = list(reference_rows)
     if plan.reference != trusted_release or (
@@ -321,6 +321,7 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
                 f"Reused canonical record is missing, changed, or ambiguous: {entry.target.key()}"
             )
     new_targets = {entry.target.identity(): entry.target for entry in plan.new_content}
+    new_words_by_dictionary = defaultdict(list)
     for entry in plan.new_content:
         t = entry.target
         identity = t.identity()
@@ -342,8 +343,10 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
             for alias in refs[k].get("aliases", [])
         }
         distinct = {other.identity() for other in entry.distinct_from}
-        if distinct and (not evidence or not distinct <= known_aliases & by_identity.keys()):
-            raise ValueError("Reviewed distinctions require attested existing aliases")
+        if distinct and (
+            not evidence or not distinct <= known_aliases & (by_identity.keys() | new_targets.keys())
+        ):
+            raise ValueError("Reviewed distinctions require attested canonical aliases")
         if (known_aliases - {identity} - distinct) & (by_identity.keys() | new_targets.keys()):
             raise ValueError(f"Existing dictionary alias requires reconciliation: {t.key()}")
         dictionary_id = entry.dictionary_id
@@ -366,6 +369,8 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
             for w in existing_words
         ):
             raise ValueError("Existing JMdict identity requires editorial reconciliation")
+        if dictionary_id:
+            new_words_by_dictionary[dictionary_id].append((identity, distinct))
         add(TABLE[t.kind], t.key(), **_record_values(entry, evidence))
         if t.kind == "vocabulary":
             for position, character in enumerate(t.text):
@@ -390,7 +395,10 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
                     position=position,
                     notes="",
                 )
-    unique((e.dictionary_id for e in plan.new_content if e.dictionary_id), "new JMdict identity")
+    for group in new_words_by_dictionary.values():
+        identities = {identity for identity, _ in group}
+        if any(not identities - {identity} <= distinct for identity, distinct in group):
+            raise ValueError("Duplicate new JMdict identity requires reciprocal editorial distinctions")
     if plan.reference:
         release = plan.reference
         release_key = {"source_key": release.source_key, "version": release.version}
@@ -478,7 +486,7 @@ def apply_plan(session, plan, reference_rows=(), *, trusted_release=None):
                     context_note_th=item.context_note_th,
                 )
     with session.begin_nested():
-        result = insert_rows(session, operations)
+        result = insert_rows(session, operations, batch_catalog=batch_catalog)
         if result["conflicts"]:
             keys = [
                 {"table": c["table"], "key": c["key"], "fields": c["fields"]}

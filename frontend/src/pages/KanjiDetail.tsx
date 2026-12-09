@@ -7,7 +7,7 @@ import { AudioText, KanjiReadingList, LessonAudio } from "../lesson-audio";
 import type { Kanji } from "../types";
 import {
   ReturnToLesson,
-  isN4UnitPath,
+  unitAudioSlug,
   safeLessonReturn,
   withLessonReturn,
 } from "../lesson-return";
@@ -161,8 +161,9 @@ export default function KanjiDetail() {
       )}
     </div>
   );
-  return isN4UnitPath(returnTo) ? (
-    <LessonAudio enabled exactOnly includeExpansion slug="jlpt:n4" playbackScope={path}>
+  const audioSlug = unitAudioSlug(returnTo);
+  return audioSlug ? (
+    <LessonAudio enabled exactOnly includeExpansion slug={audioSlug} playbackScope={path}>
       {content}
     </LessonAudio>
   ) : content;
