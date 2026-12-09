@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { domAnimation, LazyMotion } from "motion/react";
@@ -262,7 +263,7 @@ it("resolves exact readings without a lesson and labels missing readings without
     await screen.findByRole("button", { name: "ฟังเสียง 山 (サン)" }),
   );
   expect(TestAudio.instances[0].url).not.toBe(TestAudio.instances[1].url);
-  expect(await screen.findByText("ยังไม่มีเสียง")).toBeVisible();
+  expect(await screen.findByText("ยังไม่มีเสียงสำหรับคำอ่านนี้")).toBeVisible();
   expect(screen.queryByRole("button", { name: "ฟังเสียง 山 (や)" })).toBeNull();
 });
 
@@ -291,9 +292,8 @@ it("reveals word and choice sounds only after server-confirmed reading feedback"
   fireEvent.click(screen.getByRole("button", { name: /ดูผลการฝึก/ }));
   fireEvent.click(await screen.findByRole("button", { name: /ดูคำตอบทั้งรอบ/ }));
   fireEvent.click(screen.getByRole("button", { name: "ดูรายละเอียด ข้อ 1" }));
-  expect(
-    await screen.findByRole("button", { name: "ฟังเสียง さん" }),
-  ).toBeVisible();
+  const reviewChoiceAudio = await screen.findByRole("button", { name: "ฟังเสียง さん" });
+  await waitFor(() => expect(reviewChoiceAudio).toBeVisible());
 });
 
 const meaningQuestion: PracticeQuestion = {
@@ -312,15 +312,21 @@ it("plays the published lesson reading before a Thai meaning answer and replays 
     name: "ฟังเสียง 山 (やま)",
   });
   fireEvent.click(promptAudio);
-  expect(TestAudio.instances[0].url).toContain("wav-" + "a".repeat(24));
+  const promptPlayback = TestAudio.instances[0];
+  expect(promptPlayback.url).toContain("wav-" + "a".repeat(24));
+  expect(promptPlayback.play).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("radio", { name: /ภูเขา/ }));
   fireEvent.click(screen.getByRole("button", { name: /ตรวจคำตอบ/ }));
   fireEvent.click(await screen.findByRole("button", { name: /ดูผลการฝึก/ }));
   fireEvent.click(await screen.findByRole("button", { name: /ดูคำตอบทั้งรอบ/ }));
   fireEvent.click(screen.getByRole("button", { name: "ดูรายละเอียด ข้อ 1" }));
-  expect(
-    await screen.findByRole("button", { name: "ฟังเสียง 山 (やま)" }),
-  ).toBeVisible();
+  const reviewAudio = await screen.findByRole("button", { name: "ฟังเสียง 山 (やま)" });
+  await waitFor(() => expect(reviewAudio).toBeVisible());
+  fireEvent.click(reviewAudio);
+  expect(TestAudio.instances).toHaveLength(2);
+  const reviewPlayback = TestAudio.instances[1];
+  expect(reviewPlayback.url).toBe(promptPlayback.url);
+  expect(reviewPlayback.play).toHaveBeenCalledOnce();
 });
 
 it("withholds potentially revealing meaning and shape audio until feedback", async () => {
@@ -419,7 +425,12 @@ it("groups ruby and the translation before the shared audio action and keeps sta
   expect(within(row).getByRole("status")).toHaveTextContent("เล่นเสียงไม่ได้");
 });
 
-it("plays the attested N4 example only for its mapped reading and after quiz reveal", async () => {
+it.each([
+  ["n5", "n5"],
+  ["n4", "n4"],
+  ["n3", "n3"],
+  ["n5", "n4"],
+] as const)("plays a %s reading from the %s index only after quiz reveal", async (level, index) => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("Audio", TestAudio);
   vi.stubEnv("VITE_SUPABASE_URL", "https://kanjitest.supabase.co");
@@ -431,7 +442,7 @@ it("plays the attested N4 example only for its mapped reading and after quiz rev
     lessons: {}, shared: {}, files: {},
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
-    url.endsWith("n4-index.json") ? {
+    url.endsWith(`${index}-index.json`) ? {
       ...base,
       shared: { [key]: asset },
       files: { [asset]: filename },
@@ -439,7 +450,7 @@ it("plays the attested N4 example only for its mapped reading and after quiz rev
     } : base,
   )));
   const app = (revealed: boolean) => (
-    <LessonAudio enabled includeExpansion exactOnly slug="jlpt:n4" quizOnly playbackScope="n4">
+    <LessonAudio enabled includeExpansion exactOnly slug={`jlpt:${level}`} quizOnly playbackScope={level}>
       <LessonAudioRow clip={{ kind: "kanji", text: "病", reading: "ヘイ", quiz: revealed }}>
         <span>ヘイ</span>
       </LessonAudioRow>

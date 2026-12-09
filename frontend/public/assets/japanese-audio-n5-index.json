@@ -1985,7 +1985,31 @@
     "ecdd0c8bac00caaf1b2277f9bc73f80d": "wav-64d5bd0ab2097c3949fd8023",
     "e4818f0af4428a885b10278474a3c4b5": "wav-c48248f4b0fd852bbe4f8a38",
     "cfcd31e92d427263df94541ca07177e9": "wav-b40e918e4f34e472350680d5",
-    "f15c7c9315167d9e40f73e11c5abb12e": "wav-6304e810b620672047bcad7f"
+    "f15c7c9315167d9e40f73e11c5abb12e": "wav-6304e810b620672047bcad7f",
+    "0777bd21904695186a236b59fad241e8": "wav-dab4cf2e671e49d3b1be1b0a",
+    "0ccb6caa9d0849c192d0c757f901f9d6": "wav-01c493d6198a9d8c6d863343",
+    "19f1a192f732125731492143363b7232": "wav-53c35a52e573460cc3920405",
+    "1b46f33f789831ff7e9cff64a3127923": "wav-ffb7321b54e129d20ff83f7a",
+    "24b20891b86205ebf53594befcf91b1a": "wav-2c54adb8d69d7965407f5208",
+    "399e4455d4105499d27c2e36a968a0e5": "wav-f65777f6a5054b20fe88e1c0",
+    "3f0fc7f31e6d609081c34f49b2211469": "wav-e95a84b728cf2eed3f15eff4",
+    "49ac7fbebeafb5d8b6ca0996cb6af6da": "wav-26ba90039782b7fb3bfd279a",
+    "5b78d65e3392ef9f8416f512e30153bc": "wav-74faf9ea863595bde5224339",
+    "5efc1ffaaad749505d03907c803643a6": "wav-721064cd4b7738c4582d5b17",
+    "63c4e3179274a67505af3f35f36a858b": "wav-b58c7fbb3a66fc8073314f13",
+    "68156f7b4a413a745bafab619120ce70": "wav-ceea9c3849e17c5f2bbf2c30",
+    "6b4ad9c5b51dd34d35aa314a94e9b6ee": "wav-56e91d8e75168fb97f55fc9c",
+    "7709390c31dfa0e4e7011bac163cef4f": "wav-068359b1a0f83fb72e613e13",
+    "80734f559482d956134b424d6ff85ba0": "wav-a7e6993df7d26d5d047d05d7",
+    "a3f852ce0cbc39f063a2ae3f1261c76c": "wav-6e91b4299f05b4020534fe5b",
+    "a743aceeaadcbc710bc5000bccb6af69": "wav-65a05ab397b58ad7c8f0bf21",
+    "b48bb6380adfab92fbf893df9402725a": "wav-61101ebf335e3c00b2c0228c",
+    "ce238f236e0c15b170efbbb7c8a54e73": "wav-4c128c0c5633f2342b0c0a5f",
+    "d43b251b4e9f5d872b0f6b0094599526": "wav-5b223df30d093bebaf0851bb",
+    "d54f9ac46a83528701113a79538e988c": "wav-e6fe6969724936959820c31b",
+    "d7fcbb19816b6448dda0c45b13432b33": "wav-11d4218b4a64f8f9f656ca92",
+    "db51da3412b24c48da9cf80ed3edc5ac": "wav-42cffc613c2d19c76aaa0174",
+    "ea85b657526c200f03a6c1eb1693612c": "wav-3324dee45b4260dec8148ee7"
   },
   "files": {
     "wav-0039eb28524b3d770a8e32d5": "ja/metan-normal/wav-0039eb28524b3d770a8e32d5/a4a7e38d1f65031249dc4e5aa7f617838e357c1e75ea967a3c0cbd1b48c70e62.mp3",
@@ -2666,7 +2690,31 @@
     "wav-fdca8b371d0ecebdb6d86063": "ja/metan-normal/wav-fdca8b371d0ecebdb6d86063/0338bde23b628a481af08bb63698258e8723ebb528843a4bcdfafaa777a916ca.mp3",
     "wav-fe4f35d733434f7686e94c34": "ja/metan-normal/wav-fe4f35d733434f7686e94c34/c323dbda8c11c25bec02efaf61e4c36a6768e6c2bef97573d64d7f1bb22527c9.mp3",
     "wav-fede8d1f27ad18a66a45fd5c": "ja/metan-normal/wav-fede8d1f27ad18a66a45fd5c/813101ce3e7d62616f0af5d08b2d2a1ff24d9ffc1e5ae6160e4d54f551da7091.mp3",
-    "wav-ff85399cac6549bb6e454cd7": "ja/metan-normal/wav-ff85399cac6549bb6e454cd7/198e3fbd933ab9055ea195f37ba7cd952c46ebbeb59543f70d1b6ba7f22e30ee.mp3"
+    "wav-ff85399cac6549bb6e454cd7": "ja/metan-normal/wav-ff85399cac6549bb6e454cd7/198e3fbd933ab9055ea195f37ba7cd952c46ebbeb59543f70d1b6ba7f22e30ee.mp3",
+    "wav-01c493d6198a9d8c6d863343": "ja/metan-normal/wav-01c493d6198a9d8c6d863343/bad961ae81e451c44330d675120a5c60906a5ba9d1cbc8fe89af588fa5aa4a1f.mp3",
+    "wav-068359b1a0f83fb72e613e13": "ja/metan-normal/wav-068359b1a0f83fb72e613e13/06f7b33039a7d0037fc6ad88501b7ea4e3d56a7775bee41f7393239cd10e118f.mp3",
+    "wav-11d4218b4a64f8f9f656ca92": "ja/metan-normal/wav-11d4218b4a64f8f9f656ca92/46d8e02fd35507ef3757cdcae68b4a4409fe83d304e96b8e193443ade12be1d7.mp3",
+    "wav-26ba90039782b7fb3bfd279a": "ja/metan-normal/wav-26ba90039782b7fb3bfd279a/cbfc28bf4f50ceb75f80abb099fbeca5ab2660f8704ebef6f11da91100b296ee.mp3",
+    "wav-2c54adb8d69d7965407f5208": "ja/metan-normal/wav-2c54adb8d69d7965407f5208/2c5d1f5ed6f98804d168abba766f9a867443b718b1ab9066841d0fdbc45d0a83.mp3",
+    "wav-3324dee45b4260dec8148ee7": "ja/metan-normal/wav-3324dee45b4260dec8148ee7/800452d9ba9b7afa15e25c50de3b78d0a9184217b9c6a3f8f7c6ec4a7cf09e6c.mp3",
+    "wav-42cffc613c2d19c76aaa0174": "ja/metan-normal/wav-42cffc613c2d19c76aaa0174/228e7a374cf65d5416a7f6a3a7e20f90ad51fcbfe9cc6b4efb59cc91b2738c1a.mp3",
+    "wav-4c128c0c5633f2342b0c0a5f": "ja/metan-normal/wav-4c128c0c5633f2342b0c0a5f/79b6884ae0d400416e6f35a0d4e735d8bb6381b387e3c1997a35abbf0fa80acf.mp3",
+    "wav-53c35a52e573460cc3920405": "ja/metan-normal/wav-53c35a52e573460cc3920405/7fd2eb4fc0c13f8c715560c6bcfae5498f8d7e5633cf2003f1b0ecf6de620614.mp3",
+    "wav-56e91d8e75168fb97f55fc9c": "ja/metan-normal/wav-56e91d8e75168fb97f55fc9c/6079c4c53c30d3b3df62090d573439cd42d672c4fdf3cacd61e4736459284f71.mp3",
+    "wav-5b223df30d093bebaf0851bb": "ja/metan-normal/wav-5b223df30d093bebaf0851bb/d91771a0048c93874ea113d2cf780f05c6b53e96add5714b98a84becdcced0ce.mp3",
+    "wav-61101ebf335e3c00b2c0228c": "ja/metan-normal/wav-61101ebf335e3c00b2c0228c/1e0370871cb1abcd0d9b0f0505506a20c78a40c97428614e24b74527c760d79d.mp3",
+    "wav-65a05ab397b58ad7c8f0bf21": "ja/metan-normal/wav-65a05ab397b58ad7c8f0bf21/797d260b9cabd201a38a0d4f1c7a5adf670f063301c1dd37ea0bad1647f77219.mp3",
+    "wav-6e91b4299f05b4020534fe5b": "ja/metan-normal/wav-6e91b4299f05b4020534fe5b/9ecce5a113529b3253ba3fc1350f4e14a5042d16e10518064f9b60fae25abfdc.mp3",
+    "wav-721064cd4b7738c4582d5b17": "ja/metan-normal/wav-721064cd4b7738c4582d5b17/406605bfc6bc7979968d62dc5d3682a567f7f7a80c9ba9937dde8d5a018d97bd.mp3",
+    "wav-74faf9ea863595bde5224339": "ja/metan-normal/wav-74faf9ea863595bde5224339/f2a3a12d373a3a73a6920ac48b7e9b770d0a28cb54cbe16477389324ea793a6f.mp3",
+    "wav-a7e6993df7d26d5d047d05d7": "ja/metan-normal/wav-a7e6993df7d26d5d047d05d7/e94e95330a4013e10ecafbd352963d47343d292b09d37af20ffef3337972961f.mp3",
+    "wav-b58c7fbb3a66fc8073314f13": "ja/metan-normal/wav-b58c7fbb3a66fc8073314f13/14ee232809faa5f9bd9a6b8edbfad48a06e1f38e56a308d7a517f56324b7339c.mp3",
+    "wav-ceea9c3849e17c5f2bbf2c30": "ja/metan-normal/wav-ceea9c3849e17c5f2bbf2c30/99ba11ef6184aff942969dd5deac2c6c3e340053ae21e98790048afaee575ba7.mp3",
+    "wav-dab4cf2e671e49d3b1be1b0a": "ja/metan-normal/wav-dab4cf2e671e49d3b1be1b0a/fa9d1eb7231652f10690d2c2b6d8bc00307ebabe63d3a8da27fb4d760efb506f.mp3",
+    "wav-e6fe6969724936959820c31b": "ja/metan-normal/wav-e6fe6969724936959820c31b/720990ebb76c1260162f98488abd5af8032e03299b72cf9b0c024c20d45525a1.mp3",
+    "wav-e95a84b728cf2eed3f15eff4": "ja/metan-normal/wav-e95a84b728cf2eed3f15eff4/7fe2664939cbce460925ce803de3b38b819a8015223d8a1e842b7ae8f5e518aa.mp3",
+    "wav-f65777f6a5054b20fe88e1c0": "ja/metan-normal/wav-f65777f6a5054b20fe88e1c0/ce2acc73801a2b638581369ba19976e44034daa91ac18ddbbfcc1710b8ed3b6a.mp3",
+    "wav-ffb7321b54e129d20ff83f7a": "ja/metan-normal/wav-ffb7321b54e129d20ff83f7a/03612989eb8b25c4914f75af5ce08da698a3031a6fcf81ffa77a15ba582fc8f2.mp3"
   },
   "contexts": {
     "日": [
@@ -2901,5 +2949,143 @@
         "reading": "はる"
       }
     ]
+  },
+  "reading_contexts": {
+    "中": {
+      "あた.る": {
+        "reading": "あたる",
+        "text": "中る"
+      }
+    },
+    "前": {
+      "-まえ": {
+        "reading": "なまえ",
+        "text": "名前"
+      }
+    },
+    "半": {
+      "なか.ば": {
+        "reading": "なかば",
+        "text": "半ば"
+      }
+    },
+    "小": {
+      "お-": {
+        "reading": "おぶね",
+        "text": "小舟"
+      },
+      "こ-": {
+        "reading": "こや",
+        "text": "小屋"
+      },
+      "ちい.さい": {
+        "reading": "ちいさい",
+        "text": "小さい"
+      }
+    },
+    "書": {
+      "-が.き": {
+        "reading": "てがき",
+        "text": "手書き"
+      },
+      "-がき": {
+        "reading": "あとがき",
+        "text": "後書"
+      },
+      "か.く": {
+        "reading": "かく",
+        "text": "書く"
+      }
+    },
+    "無": {
+      "な.い": {
+        "reading": "ない",
+        "text": "無い"
+      }
+    },
+    "行": {
+      "-い.き": {
+        "reading": "さきいき",
+        "text": "先行き"
+      },
+      "-ゆ.き": {
+        "reading": "さきゆき",
+        "text": "先行き"
+      },
+      "-ゆき": {
+        "reading": "おくゆき",
+        "text": "奥行"
+      },
+      "い.く": {
+        "reading": "いく",
+        "text": "行く"
+      },
+      "おこ.なう": {
+        "reading": "おこなう",
+        "text": "行なう"
+      },
+      "おこな.う": {
+        "reading": "おこなう",
+        "text": "行う"
+      },
+      "ゆ.く": {
+        "reading": "ゆく",
+        "text": "行く"
+      }
+    },
+    "見": {
+      "み.える": {
+        "reading": "みえる",
+        "text": "見える"
+      },
+      "み.せる": {
+        "reading": "みせる",
+        "text": "見せる"
+      },
+      "み.る": {
+        "reading": "みる",
+        "text": "見る"
+      }
+    },
+    "貼": {
+      "は.る": {
+        "reading": "はる",
+        "text": "貼る"
+      }
+    },
+    "金": {
+      "-がね": {
+        "reading": "こがね",
+        "text": "黄金"
+      },
+      "かな-": {
+        "reading": "かなぐ",
+        "text": "金具"
+      }
+    },
+    "長": {
+      "なが.い": {
+        "reading": "ながい",
+        "text": "長い"
+      }
+    },
+    "高": {
+      "-だか": {
+        "reading": "えんだか",
+        "text": "円高"
+      },
+      "たか.い": {
+        "reading": "たかい",
+        "text": "高い"
+      },
+      "たか.まる": {
+        "reading": "たかまる",
+        "text": "高まる"
+      },
+      "たか.める": {
+        "reading": "たかめる",
+        "text": "高める"
+      }
+    }
   }
 }

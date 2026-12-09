@@ -108,10 +108,10 @@ SENTENCE_PLACEMENT = {
 }
 
 
-def write_json(path, value):
+def write_json(path, value, *, sort_keys=True):
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(
-        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        json.dumps(value, ensure_ascii=False, sort_keys=sort_keys, indent=2) + "\n",
         encoding="utf-8",
         newline="\n",
     )

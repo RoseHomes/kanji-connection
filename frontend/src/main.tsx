@@ -132,7 +132,11 @@ function App() {
           }
         >
           <Reveal key={pathname}>
-            <LessonAudio enabled={!/^\/lessons\/[^/]+\/?$/.test(pathname)} playbackScope={`${pathname}${search}`}>
+            <LessonAudio
+              enabled={!/^\/lessons\/[^/]+\/?$/.test(pathname)}
+              includeExpansion={/^\/(?:explore(?:\/|$)|review\/?$|dashboard\/?$)/.test(pathname)}
+              playbackScope={`${pathname}${search}`}
+            >
             <Routes key={session?.user.id || "guest"}>
               <Route path="/" element={<Home />} />
               <Route path="/lessons" element={<Catalog />} />

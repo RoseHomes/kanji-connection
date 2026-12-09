@@ -300,9 +300,12 @@ export function LessonAudioRow({
   const kana = reading || (kind === "term" ? "" : undefined);
   const lesson = slug || context?.slug;
   const levelIndex = lesson === "jlpt:n3" ? context?.n3
-    : lesson === "jlpt:n4" ? context?.n4 : undefined;
+    : lesson === "jlpt:n4" ? context?.n4
+    : lesson === "jlpt:n5" ? context?.expansion : undefined;
   const readingExample = kind === "kanji" && reading
-    ? levelIndex?.reading_contexts?.[text]?.[reading.trim().normalize("NFC")]
+    ? [levelIndex, context?.expansion, context?.n4, context?.n3]
+      .map(index => index?.reading_contexts?.[text]?.[reading.trim().normalize("NFC")])
+      .find(Boolean)
     : undefined;
   const exampleText = readingExample?.text;
   const exampleReading = readingExample?.reading;
@@ -405,7 +408,11 @@ export function LessonAudioRow({
           )}
         </button>
       )}
-      {unavailable && <small className="audio-unavailable">ยังไม่มีเสียง</small>}
+      {unavailable && (
+        <small className="audio-unavailable">
+          {kind === "kanji" ? "ยังไม่มีเสียงสำหรับคำอ่านนี้" : "ยังไม่มีเสียง"}
+        </small>
+      )}
       {ready && (
         <span
           role="status"
@@ -425,7 +432,8 @@ export function LessonAudioRow({
 export function KanjiReadingContexts({ character }: { character: string }) {
   const context = useContext(LessonAudioContext);
   const scoped = context?.slug === "jlpt:n3" ? context.n3
-    : context?.slug === "jlpt:n4" ? context.n4 : undefined;
+    : context?.slug === "jlpt:n4" ? context.n4
+    : context?.slug === "jlpt:n5" ? context.expansion : undefined;
   const words = scoped?.contexts?.[character]?.length ? scoped.contexts[character]
     : context?.expansion?.contexts?.[character] ?? context?.n4?.contexts?.[character];
   if (!words?.length) return null;

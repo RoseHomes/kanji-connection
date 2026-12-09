@@ -360,7 +360,8 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                           text={item.text}
                           audioKind="kanji"
                           slug={item.unit_key?.startsWith("n3-") || item.level === 3 ? "jlpt:n3"
-                            : item.unit_key?.startsWith("n4-") || item.level === 4 ? "jlpt:n4" : undefined}
+                            : item.unit_key?.startsWith("n4-") || item.level === 4 ? "jlpt:n4"
+                            : item.unit_key?.startsWith("n5-") || item.level === 5 ? "jlpt:n5" : undefined}
                           reading={
                             item.kanji.onyomi[0] || item.kanji.kunyomi[0] || ""
                           }

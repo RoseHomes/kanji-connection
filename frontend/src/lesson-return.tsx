@@ -6,7 +6,7 @@ export function useLessonReturn() {
   return useContext(LessonReturnContext);
 }
 export function unitAudioSlug(path: string) {
-  const match = /^\/(?:jlpt\/(n[34])\/units\/[a-z0-9-]+|categories\/[a-z0-9-]+\/units\/(n[34])-[a-z0-9-]+)(?:$|[?#])/.exec(path);
+  const match = /^\/(?:jlpt\/(n[345])\/units\/[a-z0-9-]+|categories\/[a-z0-9-]+\/units\/(n[345])-[a-z0-9-]+)(?:$|[?#])/.exec(path);
   return match ? `jlpt:${match[1] ?? match[2]}` : undefined;
 }
 export function withLessonReturn(path: string, lesson: string) {
