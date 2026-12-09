@@ -43,10 +43,16 @@ require(rootRules.ignores("private/book.json") &&
   rootRules.ignores("backend/migrations/env.py") &&
   rootRules.ignores("docs/README.md"), "Unrelated repository inputs must be excluded");
 manifest.root_inputs_restricted = true;
+const audioIndexes = [
+  "assets/japanese-audio-index.json",
+  "assets/japanese-audio-n3-index.json",
+  "assets/japanese-audio-n4-index.json",
+  "assets/japanese-audio-n5-index.json",
+];
 const requiredFrontendInputs = [
   ".vercelignore", "vercel.json", "package.json", "package-lock.json",
   "index.html", "tsconfig.json", "vite.config.ts", "src/main.tsx",
-  "public/assets/japanese-audio-index.json",
+  ...audioIndexes.map((name) => `public/${name}`),
 ];
 const protectedFrontendInputs = [
   ".env", ".env.production.example", "private/book.json", "reference/book.PDF",
@@ -125,7 +131,7 @@ for (const project of ["frontend", "backend"]) {
     for (const [label, matcher] of [["root", rootRules], ["frontend", rules]]) {
       for (const prefix of ["", "frontend/"]) {
         for (const name of requiredFrontendInputs)
-          require(!matcher.ignores(prefix + name), `${label} ignore omits a required frontend input`);
+          require(!matcher.ignores(prefix + name), `${label} ignore omits ${prefix + name}`);
         for (const name of protectedFrontendInputs)
           require(matcher.ignores(prefix + name), `${label} ignore permits a protected input`);
         for (const name of included)
@@ -134,7 +140,7 @@ for (const project of ["frontend", "backend"]) {
       }
     }
     for (const name of requiredFrontendInputs)
-      require(included.includes(name), "Required frontend input missing from upload manifest");
+      require(included.includes(name), `Missing frontend input in upload manifest: ${name}`);
     require(config.installCommand === "npm ci --include=dev" && config.buildCommand === "npm run build",
       "Frontend install/build commands must be restored without diagnostics");
     const pkg = JSON.parse(
@@ -151,7 +157,7 @@ for (const project of ["frontend", "backend"]) {
       rule.test("/lessons/chapter-02"), "SPA/Auth callback rewrite missing");
     require(!rule.test("/api/v1/health") &&
       !rule.test("/api") &&
-      !rule.test("/assets/japanese-audio-index.json") &&
+      audioIndexes.every((name) => !rule.test(`/${name}`)) &&
       !rule.test(
         "/assets/missing.js",
       ), "API/assets must never become SPA HTML");
