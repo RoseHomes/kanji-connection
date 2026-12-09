@@ -20,6 +20,7 @@ const indexPath = "/assets/japanese-audio-index.json";
 const expansionIndexPath = "/assets/japanese-audio-n5-index.json";
 const n4IndexPath = "/assets/japanese-audio-n4-index.json";
 const n3IndexPath = "/assets/japanese-audio-n3-index.json";
+const n2IndexPath = "/assets/japanese-audio-n2-index.json";
 const timeoutMs = 12_000;
 
 interface PlaybackIndex {
@@ -98,6 +99,7 @@ interface AudioContextValue {
   expansion?: PlaybackIndex;
   n4?: PlaybackIndex;
   n3?: PlaybackIndex;
+  n2?: PlaybackIndex;
   slug?: string;
   quizOnly: boolean;
   exactOnly: boolean;
@@ -155,6 +157,13 @@ export function LessonAudio({
   const n3 = useQuery({
     queryKey: ["japanese-n3-audio-index"],
     queryFn: () => getIndex(n3IndexPath),
+    enabled: active && includeExpansion,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const n2 = useQuery({
+    queryKey: ["japanese-n2-audio-index"],
+    queryFn: () => getIndex(n2IndexPath),
     enabled: active && includeExpansion,
     staleTime: Infinity,
     retry: false,
@@ -232,6 +241,7 @@ export function LessonAudio({
           expansion: includeExpansion ? expansion.data ?? undefined : undefined,
           n4: includeExpansion ? n4.data ?? undefined : undefined,
           n3: includeExpansion ? n3.data ?? undefined : undefined,
+          n2: includeExpansion ? n2.data ?? undefined : undefined,
           slug,
           quizOnly,
           exactOnly,
@@ -244,7 +254,7 @@ export function LessonAudio({
   return (
     <LessonAudioContext.Provider value={value}>
       {children}
-      {active && (index.isError || (includeExpansion && (expansion.isError || n4.isError || n3.isError))) && (
+      {active && (index.isError || (includeExpansion && (expansion.isError || n4.isError || n3.isError || n2.isError))) && (
         <div className="lesson-audio-notice">
           เสียงภาษาญี่ปุ่นยังโหลดไม่ได้{" "}
           <button type="button" onClick={() => {
@@ -252,6 +262,7 @@ export function LessonAudio({
             if (includeExpansion && expansion.isError) void expansion.refetch();
             if (includeExpansion && n4.isError) void n4.refetch();
             if (includeExpansion && n3.isError) void n3.refetch();
+            if (includeExpansion && n2.isError) void n2.refetch();
           }}>
             ลองใหม่
           </button>
@@ -269,6 +280,13 @@ export interface LessonAudioClip {
   quiz?: boolean;
   fallbackKind?: LessonAudioKind;
   hideUnavailable?: boolean;
+}
+
+function scopedAudioIndex(context: AudioContextValue | null, lesson: string | undefined) {
+  if (lesson === "jlpt:n2") return context?.n2;
+  if (lesson === "jlpt:n3") return context?.n3;
+  if (lesson === "jlpt:n4") return context?.n4;
+  if (lesson === "jlpt:n5") return context?.expansion;
 }
 
 export function LessonAudioRow({
@@ -299,11 +317,9 @@ export function LessonAudioRow({
     (!context.exactOnly || kind !== "term");
   const kana = reading || (kind === "term" ? "" : undefined);
   const lesson = slug || context?.slug;
-  const levelIndex = lesson === "jlpt:n3" ? context?.n3
-    : lesson === "jlpt:n4" ? context?.n4
-    : lesson === "jlpt:n5" ? context?.expansion : undefined;
+  const levelIndex = scopedAudioIndex(context, lesson);
   const readingExample = kind === "kanji" && reading
-    ? [levelIndex, context?.expansion, context?.n4, context?.n3]
+    ? [levelIndex, context?.expansion, context?.n4, context?.n3, context?.n2]
       .map(index => index?.reading_contexts?.[text]?.[reading.trim().normalize("NFC")])
       .find(Boolean)
     : undefined;
@@ -342,7 +358,9 @@ export function LessonAudioRow({
   }
   function resolveExpansionClip(key: string) {
     if (!context || (lesson && context.index.lessons[lesson]?.[key] === "")) return;
-    for (const [level, index] of [["n5", context.expansion], ["n4", context.n4], ["n3", context.n3]] as const) {
+    for (const [level, index] of [
+      ["n5", context.expansion], ["n4", context.n4], ["n3", context.n3], ["n2", context.n2],
+    ] as const) {
       const file = index?.files[index.shared[key]];
       if (file) return {
         path: file,
@@ -431,11 +449,10 @@ export function LessonAudioRow({
 
 export function KanjiReadingContexts({ character }: { character: string }) {
   const context = useContext(LessonAudioContext);
-  const scoped = context?.slug === "jlpt:n3" ? context.n3
-    : context?.slug === "jlpt:n4" ? context.n4
-    : context?.slug === "jlpt:n5" ? context.expansion : undefined;
+  const scoped = scopedAudioIndex(context, context?.slug);
   const words = scoped?.contexts?.[character]?.length ? scoped.contexts[character]
-    : context?.expansion?.contexts?.[character] ?? context?.n4?.contexts?.[character];
+    : context?.expansion?.contexts?.[character] ?? context?.n4?.contexts?.[character]
+      ?? context?.n3?.contexts?.[character] ?? context?.n2?.contexts?.[character];
   if (!words?.length) return null;
   return <details className="reading-contexts">
     <summary>ฟังคำอ่านในคำศัพท์</summary>
@@ -443,7 +460,8 @@ export function KanjiReadingContexts({ character }: { character: string }) {
       <LessonAudioRow key={`${text}:${reading}`} clip={{ kind: "word", text, reading }}>
         <span lang="ja">{text}（{reading}）</span>
         {meaning_th && <span> · {meaning_th}</span>}
-        {level && (level === 5 || (level === 4 && context?.slug === "jlpt:n3")) && (
+        {level && (level === 5 || (level === 4 && context?.slug === "jlpt:n3")
+          || (level > 2 && context?.slug === "jlpt:n2")) && (
           <span className="count-label">พื้นฐาน N{level}</span>
         )}
       </LessonAudioRow>
@@ -468,8 +486,7 @@ export function AudioText({
   const context = useContext(LessonAudioContext);
   if (!context || (context.quizOnly && !quiz)) return text;
   if (context.exactOnly) {
-    const notes = context.slug === "jlpt:n3" ? context.n3?.note_audio
-      : context.slug === "jlpt:n4" ? context.n4?.note_audio : undefined;
+    const notes = scopedAudioIndex(context, context.slug)?.note_audio;
     if (!notes) return text;
     // A parenthesized reading is part of the key, so homographs can coexist.
     const parts = text.matchAll(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々ー]+(?:（[ぁ-ゖァ-ヺー]+）)?)/gu);

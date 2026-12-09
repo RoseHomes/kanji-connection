@@ -30,7 +30,7 @@ export default function Review() {
   const { session, ready } = useAuth();
   const [params] = useSearchParams();
   const filter = params.get("jlpt");
-  const level = filter === "3" || filter === "4" ? filter : null;
+  const level = filter === "2" || filter === "3" || filter === "4" ? filter : null;
   if (!ready)
     return (
       <div className="page section">
@@ -51,7 +51,7 @@ export default function Review() {
     </LessonAudio>
   ) : review;
 }
-function PersonalReview({ level }: { level: "3" | "4" | null }) {
+function PersonalReview({ level }: { level: "2" | "3" | "4" | null }) {
   const { session, ready } = useAuth();
   const cache = useQueryClient();
   const health = useQuery({

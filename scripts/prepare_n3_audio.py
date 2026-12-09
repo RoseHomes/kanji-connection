@@ -29,9 +29,9 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def previous_audio():
+def previous_audio(level=3):
     shared = {}
-    for suffix in ("", "-n5", "-n4"):
+    for suffix in ["", *(f"-n{n}" for n in range(5, level, -1))]:
         index = read(INDEX.with_name(f"japanese-audio{suffix}-index.json"))
         for key, asset in index["shared"].items():
             if asset in index["files"]:
@@ -104,12 +104,13 @@ def context_index(words, glyphs, catalog, shared):
     return contexts, exact, {glyph: readings for glyph, readings in missing.items() if readings}
 
 
-def build():
-    plan = read(OUTPUT / "import-manifest.json")
-    baseline = read(OUTPUT / "catalog-snapshot.json")["tables"]
-    evidence = read(OUTPUT / "editorial-evidence.json")
-    shared = previous_audio()
-    attempts = AUDIO / "candidate-generation.jsonl"
+def build(output=OUTPUT, editorial=EDITORIAL, level=3, spoken=SPOKEN, extra_contexts=None):
+    audio = output / "audio"
+    plan = read(output / "import-manifest.json")
+    baseline = read(output / "catalog-snapshot.json")["tables"]
+    evidence = read(output / "editorial-evidence.json")
+    shared = previous_audio(level)
+    attempts = audio / "candidate-generation.jsonl"
     mismatches = {
         row["audio_id"] for line in attempts.read_text(encoding="utf-8").splitlines()
         if (row := json.loads(line)).get("status") == "failed" and "Engine reading" in row["error"]
@@ -118,7 +119,7 @@ def build():
     baseline_kanji = {row["character"]: row["readings"] for row in baseline["kanjis"]}
     word_levels = {
         row["vocabulary_id"]: row["level"] for row in baseline["jlpt_assignments"]
-        if row["level"] in (4, 5) and row["vocabulary_id"] is not None
+        if row["level"] > level and row["vocabulary_id"] is not None
     }
     glyphs, words, assets, content, reuse = {}, [], {}, [], {}
     for unit in plan["paths"][0]["units"]:
@@ -129,16 +130,16 @@ def build():
                 glyphs[text] = entry["readings"] if entry else baseline_kanji[text]
                 continue
             if kind == "vocabulary":
-                words.append({"text": text, "reading": reading, "level": 3})
+                words.append({"text": text, "reading": reading, "level": level})
             key = lookup_key("sentence" if kind == "sentence" else "word", text, reading)
             if key in shared:
                 reuse[key] = shared[key]
                 continue
-            identity = f"N3:{text}:{reading}"
+            identity = f"N{level}:{text}:{reading}"
             asset = audio_id(identity)
             expected = (evidence["sentence_spoken_readings"][text] if kind == "sentence"
-                        else SPOKEN.get(text, reading))
-            query = expected if asset in mismatches and text not in SPOKEN else text
+                        else spoken.get(text, reading))
+            query = expected if asset in mismatches and (level == 2 or text not in spoken) else text
             assets[asset] = {
                 "id": asset, "input": identity, "query_text": query, "expected_reading": expected,
                 "path": f"wav/{asset}.wav", "status": "ready_for_preview", "content_ids": [key],
@@ -146,13 +147,22 @@ def build():
             content.append({
                 "id": key, "audio_id": asset, "text": text, "type": kind,
                 "verified_reading": reading, "status": "ready_for_preview",
-                "references": [{"table": "learning_path_items", "chapter": "", "lesson_slug": "jlpt:n3",
+                "references": [{"table": "learning_path_items", "chapter": "", "lesson_slug": f"jlpt:n{level}",
                                 "unit": unit["key"]}],
-                "catalog": {"jlpt_levels": [3]},
+                "catalog": {"jlpt_levels": [level]},
             })
+    context_path = editorial / "kanji-audio-contexts.tsv"
     context_rows = [
-        line.split("\t") for line in (EDITORIAL / "kanji-audio-contexts.tsv").read_text(encoding="utf-8").splitlines()
+        line.split("\t") for line in context_path.read_text(encoding="utf-8").splitlines()
+    ] if context_path.exists() else []
+    catalog = [
+        {"text": row["written_form"], "reading": row["reading"], "level": word_levels[row["id"]]}
+        for row in baseline["vocabularies"]
+        if row["id"] in word_levels and row["status"] == "published" and row["access_tier"] == "free"
+        and lookup_key("word", row["written_form"], row["reading"]) in shared
     ]
+    if extra_contexts:
+        context_rows.extend(extra_contexts(words, glyphs, catalog))
     dictionary, _ = dictionary_evidence(DICTIONARIES / "JMdict_e.gz", {row[3] for row in context_rows})
     for glyph, text, reading, dictionary_id, thai in context_rows:
         if glyph not in glyphs or glyph not in text or (text, reading) not in dictionary[dictionary_id]["pairs"]:
@@ -161,26 +171,22 @@ def build():
         key = lookup_key("word", text, reading)
         if key in shared:
             continue
-        identity = f"N3:{text}:{reading}"
+        identity = f"N{level}:{text}:{reading}"
         asset = audio_id(identity)
         if asset in assets:
             continue
         assets[asset] = {
-            "id": asset, "input": identity, "query_text": text, "expected_reading": reading,
+            "id": asset, "input": identity,
+            "query_text": reading if level == 2 and asset in mismatches else text,
+            "expected_reading": reading,
             "path": f"wav/{asset}.wav", "status": "ready_for_preview", "content_ids": [key],
         }
         content.append({
             "id": key, "audio_id": asset, "text": text, "type": "vocabulary", "verified_reading": reading,
             "status": "ready_for_preview", "references": [
-                {"table": "learning_path_items", "chapter": "", "lesson_slug": "jlpt:n3", "jmdict_id": dictionary_id}
-            ], "catalog": {"jlpt_levels": [3]},
+                {"table": "learning_path_items", "chapter": "", "lesson_slug": f"jlpt:n{level}", "jmdict_id": dictionary_id}
+            ], "catalog": {"jlpt_levels": [level]},
         })
-    catalog = [
-        {"text": row["written_form"], "reading": row["reading"], "level": word_levels[row["id"]]}
-        for row in baseline["vocabularies"]
-        if row["id"] in word_levels and row["status"] == "published" and row["access_tier"] == "free"
-        and lookup_key("word", row["written_form"], row["reading"]) in shared
-    ]
     contexts, reading_contexts, missing = context_index(words, glyphs, catalog, shared)
     for group in contexts.values():
         for word in group:
@@ -192,15 +198,15 @@ def build():
             key = lookup_key("word", word["text"], word["reading"])
             if key in shared:
                 reuse[key] = shared[key]
-    AUDIO.mkdir(exist_ok=True)
-    write_json(AUDIO / "manifest.json", {
+    audio.mkdir(exist_ok=True)
+    write_json(audio / "manifest.json", {
         "schema_version": 1, "voice": VOICE, "attribution": ATTRIBUTION,
-        "edition": {"id": "openjlpt-n3-0d1d341"}, "sample": [],
+        "edition": {"id": f"openjlpt-n{level}-0d1d341"}, "sample": [],
         "assets": list(assets.values()), "content": content,
         "counts": {"ready_audio_assets": len(assets), "ready_for_preview": len(content),
                    "contextual_kanji": len(contexts)},
     })
-    write_json(AUDIO / "contexts.json", {
+    write_json(audio / "contexts.json", {
         "reused": reuse, "contexts": contexts, "reading_contexts": reading_contexts,
         "readings_without_exact_clip": missing, "glyphs_without_context": sorted(glyphs.keys() - contexts.keys()),
     })
@@ -211,16 +217,16 @@ def build():
     }))
 
 
-def playback(mapping, export):
-    manifest = AUDIO / "manifest.json"
+def playback(mapping, export, audio=AUDIO, index_path=INDEX):
+    manifest = audio / "manifest.json"
     files, index = prepare(manifest, mapping)
     if len(files) != len(read(manifest)["assets"]):
         raise ValueError("All planned clips must pass synthesis and asset verification")
-    context = read(AUDIO / "contexts.json")
+    context = read(audio / "contexts.json")
     index.update({name: context[name] for name in ("contexts", "reading_contexts")})
-    write_json(AUDIO / "playback-index.json", index)
+    write_json(audio / "playback-index.json", index)
     if export:
-        write_json(INDEX, index)
+        write_json(index_path, index)
 
 
 if __name__ == "__main__":

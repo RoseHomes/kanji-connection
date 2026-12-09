@@ -11,6 +11,7 @@ import sys
 import time
 import unicodedata
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -137,8 +138,10 @@ class Engine:
 
 
 def pronunciation(text):
-    """Compare kana segments, allowing VOICEVOX's particle を and long-vowel spellings."""
-    text = re.sub(r"[\s、。？！!?・]", "", hiragana(text)).replace("を", "お")
+    """Compare standard Japanese morae across kana spellings."""
+    text = re.sub(r"[\s、。？！!?・]", "", hiragana(text)).translate(
+        str.maketrans("をぢづ", "おじず")
+    )
     vowels = {
         "あ": "あかがさざただなはばぱまゃやらゎわぁ",
         "い": "いきぎしじちぢにひびぴみりぃ",
@@ -200,7 +203,7 @@ def write_wav(path, data):
             temp.unlink()
 
 
-def generate(engine, manifest_path, selection, report):
+def generate(engine, manifest_path, selection, report, workers=1):
     manifest = read_json(manifest_path)
     if manifest["schema_version"] != 1 or manifest["voice"] != VOICE:
         raise ValueError("Unsupported manifest schema or voice")
@@ -235,7 +238,35 @@ def generate(engine, manifest_path, selection, report):
     report.parent.mkdir(parents=True, exist_ok=True)
     sample_by_id = {row["audio_id"]: row for row in manifest["sample"]}
     failures = 0
-    with report.open("x", encoding="utf-8") as log:
+    def synthesize(job):
+        asset, path = job
+        result = {
+            "audio_id": asset["id"],
+            "path": asset["path"],
+            "input": asset["input"],
+            "query_text": asset.get("query_text", asset["input"]),
+            "expected_reading": asset["expected_reading"],
+            "pronunciation_review": "pending",
+        }
+        if asset["id"] in sample_by_id:
+            result["sample"] = sample_by_id[asset["id"]]
+        try:
+            if path.exists():
+                result.update(validate_wav(path.read_bytes()), status="skipped_existing")
+            else:
+                data, actual = engine.synthesis(asset)
+                result.update(validate_wav(data), engine_moras=actual, status="generated")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    write_wav(path, data)
+                except FileExistsError:
+                    result.pop("engine_moras")
+                    result.update(validate_wav(path.read_bytes()), status="skipped_existing")
+        except (OSError, ValueError, KeyError, wave.Error, EOFError) as exc:
+            result.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+        return result
+
+    with report.open("x", encoding="utf-8") as log, ThreadPoolExecutor(max_workers=workers) as pool:
         log.write(
             json.dumps(
                 {"event": "run", "selection": selection, "engine": probe},
@@ -243,42 +274,12 @@ def generate(engine, manifest_path, selection, report):
             )
             + "\n"
         )
-        for i, (asset, path) in enumerate(jobs, 1):
-            result = {
-                "audio_id": asset["id"],
-                "path": asset["path"],
-                "input": asset["input"],
-                "query_text": asset.get("query_text", asset["input"]),
-                "expected_reading": asset["expected_reading"],
-                "pronunciation_review": "pending",
-            }
-            if asset["id"] in sample_by_id:
-                result["sample"] = sample_by_id[asset["id"]]
-            try:
-                if path.exists():
-                    result.update(
-                        validate_wav(path.read_bytes()), status="skipped_existing"
-                    )
-                else:
-                    data, actual = engine.synthesis(asset)
-                    result.update(
-                        validate_wav(data), engine_moras=actual, status="generated"
-                    )
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    try:
-                        write_wav(path, data)
-                    except FileExistsError:
-                        result.pop("engine_moras")
-                        result.update(
-                            validate_wav(path.read_bytes()), status="skipped_existing"
-                        )
-            except (OSError, ValueError, KeyError, wave.Error, EOFError) as exc:
-                failures += 1
-                result.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+        for i, result in enumerate(pool.map(synthesize, jobs), 1):
+            failures += result["status"] == "failed"
             log.write(json.dumps(result, ensure_ascii=False) + "\n")
             log.flush()
             print(
-                f"[{i}/{len(jobs)}] {result['status']} {asset['id']} {result.get('error', '')}",
+                f"[{i}/{len(jobs)}] {result['status']} {result['audio_id']} {result.get('error', '')}",
                 flush=True,
             )
     print(
@@ -294,9 +295,10 @@ def main():
     parser.add_argument("--manifest", type=Path, default=OUTPUT / "manifest.json")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
-    if args.timeout <= 0:
-        parser.error("--timeout must be positive")
+    if args.timeout <= 0 or not 1 <= args.workers <= 8:
+        parser.error("--timeout must be positive and --workers must be between 1 and 8")
     try:
         engine = Engine(args.engine, args.timeout)
         if args.mode == "probe":
@@ -304,7 +306,7 @@ def main():
             return 0
         stamp = time.time_ns()
         report = args.report or args.manifest.parent / f"run-{args.mode}-{stamp}.jsonl"
-        return generate(engine, args.manifest, args.mode, report)
+        return generate(engine, args.manifest, args.mode, report, args.workers)
     except (OSError, ValueError, KeyError) as exc:
         print(f"VOICEVOX pipeline: {exc}", file=sys.stderr)
         return 1

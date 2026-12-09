@@ -665,7 +665,8 @@ export function LessonExperience({
                           )}
                         </div>
                         <p className="session-caption">
-                          {unit ? "ตำแหน่งเรียนจำไว้เฉพาะแท็บนี้"
+                          {unit?.onPosition ? "ตำแหน่งเรียนบันทึกไว้ในบัญชี"
+                            : unit ? "ตำแหน่งเรียนจำไว้เฉพาะแท็บนี้"
                             : "ตำแหน่งเรียนจำไว้เฉพาะแท็บนี้ · เริ่มฝึกได้โดยไม่ต้องเรียนครบทุกช่วง"}
                         </p>
                         <div className="hero-actions discovery-actions">

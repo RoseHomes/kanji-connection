@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 
 import uvicorn
 from import_learning_content import (
@@ -24,7 +24,14 @@ from sqlalchemy.orm import Session
 # isort: split
 from app.config import Settings
 from app.expansion_import import TABLE, apply_plan
-from app.learning_paths import _unit_questions, list_paths, path_detail, unit_detail
+from app.learning_paths import (
+    _find_path,
+    _items,
+    _unit_questions,
+    _visible_items,
+    list_paths,
+    path_detail,
+)
 from app.main import create_app
 from app.models import Base
 
@@ -83,14 +90,21 @@ def check_publication(session, plan):
     for path in plan.paths:
         detail = path_detail(path.kind, path.slug, session)
         loaded = {u.unit_key: u for u in detail.units}
+        path_id = _find_path(session, path.kind, path.slug).id
+        rows = session.execute(
+            _visible_items([path_id]).order_by("unit_order", "sort_order", "membership_id")
+        ).all()
+        items_by_unit = defaultdict(list)
+        for item in _items(session, rows):
+            items_by_unit[item.unit_key].append(item)
         counts, question_count = Counter(), 0
         for unit in path.units:
-            if loaded[unit.key].available_count != len(unit.items):
+            items = items_by_unit[unit.key]
+            if loaded[unit.key].available_count != len(unit.items) or len(items) != len(unit.items):
                 raise ValueError(
                     f"Incomplete public membership: {path.slug}/{unit.key}"
                 )
-            public = unit_detail(path.kind, path.slug, unit.key, session)
-            questions = _unit_questions(path.kind, path.slug, unit.key, public.items)
+            questions = _unit_questions(path.kind, path.slug, unit.key, items)
             if not questions:
                 raise ValueError(f"Missing unit practice: {path.slug}/{unit.key}")
             for question in questions:
@@ -103,7 +117,7 @@ def check_publication(session, plan):
                 ):
                     raise ValueError(f"Invalid objective question: {question['id']}")
             question_count += len(questions)
-            counts.update(item.type for item in public.items)
+            counts.update(item.type for item in items)
         result[path.slug] = {
             "units": len(path.units),
             "questions": question_count,

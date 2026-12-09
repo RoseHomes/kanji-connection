@@ -310,10 +310,13 @@ def main():
         or local_setting(ROOT / "backend/.env", "SUPABASE_URL"),
     )
     parser.add_argument("--index", type=Path)
+    parser.add_argument("--workers", type=int, default=6)
     parser.add_argument(
         "--report", type=Path, default=OUTPUT / f"storage-{time.time_ns()}.jsonl"
     )
     args = parser.parse_args()
+    if not 1 <= args.workers <= 12:
+        parser.error("--workers must be between 1 and 12")
     files, index = prepare(args.manifest, args.mapping)
     if args.mode == "prepare":
         write_index(args.index or OUTPUT / "playback-index-preview.json", index)
@@ -336,7 +339,7 @@ def main():
     failures = 0
     with (
         args.report.open("x", encoding="utf-8") as log,
-        ThreadPoolExecutor(max_workers=6) as pool,
+        ThreadPoolExecutor(max_workers=args.workers) as pool,
     ):
 
         def transfer(entry):

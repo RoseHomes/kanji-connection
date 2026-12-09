@@ -249,7 +249,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
           <section className="path-section" aria-labelledby="path-items-title">
             <div className="path-section-heading">
               <h2 id="path-items-title">รายการที่เปิดให้เรียน</h2>
-              {kind === "jlpt" && (data.level === 3 || data.level === 4) && (
+              {kind === "jlpt" && (data.level === 2 || data.level === 3 || data.level === 4) && (
                 <Link className="text-link" to={`/review?jlpt=${data.level}`}>
                   ทบทวนด้วยแฟลชการ์ด <ArrowUpRight size={16} />
                 </Link>
@@ -359,7 +359,8 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                         <Reading
                           text={item.text}
                           audioKind="kanji"
-                          slug={item.unit_key?.startsWith("n3-") || item.level === 3 ? "jlpt:n3"
+                          slug={item.unit_key?.startsWith("n2-") || item.level === 2 ? "jlpt:n2"
+                            : item.unit_key?.startsWith("n3-") || item.level === 3 ? "jlpt:n3"
                             : item.unit_key?.startsWith("n4-") || item.level === 4 ? "jlpt:n4"
                             : item.unit_key?.startsWith("n5-") || item.level === 5 ? "jlpt:n5" : undefined}
                           reading={
