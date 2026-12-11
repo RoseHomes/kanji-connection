@@ -1,9 +1,11 @@
 import { defineConfig } from "vitest/config";
+import { existsSync } from "node:fs";
 import process from "node:process";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { loadEnv } from "vite";
 import { requirePublicAuthConfig } from "./src/auth-config.ts";
+import { audioIndexPaths } from "./src/audio-index-paths.ts";
 import {
   PUBLIC_BROWSER_ENV_PREFIXES,
   requireProductionConfig,
@@ -19,6 +21,11 @@ export default defineConfig(({ mode, command }) => {
     (mode !== "demo" || process.env.VERCEL === "1" || process.env.VERCEL_ENV)
   ) {
     requireProductionConfig(env);
+    for (const path of Object.values(audioIndexPaths)) {
+      if (!existsSync(new URL(`./public${path}`, import.meta.url))) {
+        throw new Error(`Missing published audio index: public${path}. Check both .vercelignore files.`);
+      }
+    }
   }
   return {
     // Match loadEnv so platform metadata and unrelated VITE_ values never enter

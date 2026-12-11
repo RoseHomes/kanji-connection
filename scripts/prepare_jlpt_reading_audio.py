@@ -21,7 +21,7 @@ from app.expansion_import import kana
 OUTPUT = ROOT / "private/jlpt-reading-audio"
 DICTIONARIES = ROOT / "private/dictionaries"
 PUBLIC = ROOT / "frontend/public/assets"
-LEVELS = ("n5", "n4", "n3")
+LEVELS = ("n5", "n4", "n3", "n2")
 # This written は is a particle, as in 又は and 或いは.
 SPOKEN_READINGS = {"もしくは": "もしくわ"}
 
@@ -31,11 +31,12 @@ def index_path(level):
 
 
 def current_indexes():
-    return {level: read(index_path(level)) for level in ("", *LEVELS)}
+    return {level: read(index_path(level)) for level in ("", *LEVELS)
+            if index_path(level).is_file()}
 
 
-def reading_rows():
-    for row in read(OUTPUT / "readings.json"):
+def reading_rows(output):
+    for row in read(output / "readings.json"):
         for kind in ("on", "kun"):
             for value in row["readings"].get(kind, ()):
                 yield row["slug"], row["character"], value, kind
@@ -43,7 +44,7 @@ def reading_rows():
 
 def selected_context(indexes, covered, glyph, label, level):
     for source in (level, *(other for other in LEVELS if other != level)):
-        for reading, word in indexes[source].get("reading_contexts", {}).get(glyph, {}).items():
+        for reading, word in indexes.get(source, {}).get("reading_contexts", {}).get(glyph, {}).items():
             if kana(reading) == kana(label) and lookup_key("word", word["text"], word["reading"]) in covered:
                 return word
     return None
@@ -97,11 +98,11 @@ def dictionary_candidates(wanted, covered, known):
     return {key: data for key, (_, data) in candidates.items()}
 
 
-def build():
+def build(output):
     indexes = current_indexes()
     covered = {key for index in indexes.values() for key, asset in index["shared"].items() if asset in index["files"]}
     glyphs, _ = read_kanjidic(DICTIONARIES / "kanjidic2.xml.gz", {
-        r["character"] for r in read(OUTPUT / "readings.json")
+        r["character"] for r in read(output / "readings.json")
     })
     # Neighbouring characters are needed to establish the exact segmentation.
     import xml.etree.ElementTree as etree
@@ -116,7 +117,9 @@ def build():
         for node in lexical.findall("character")
     }
     decisions, wanted = [], defaultdict(set)
-    for level, glyph, label, kind in reading_rows():
+    for level, glyph, label, kind in reading_rows(output):
+        if level not in LEVELS or level not in indexes:
+            raise ValueError(f"No published audio index for {level}")
         direct = lookup_key("kanji", glyph, label)
         word = selected_context(indexes, covered, glyph, label, level)
         if direct in covered:
@@ -175,27 +178,29 @@ def build():
             continue
         row.update(status="new_dictionary_reading", spoken=SPOKEN_READINGS.get(spoken, spoken))
         row["asset"] = add("kanji_" + kind, glyph, label, spoken, row["key"], level, "dictionary")
-    write_json(OUTPUT / "decisions.json", decisions)
-    write_json(OUTPUT / "manifest.json", {
+    write_json(output / "decisions.json", decisions)
+    levels = {row["level"] for row in decisions}
+    write_json(output / "manifest.json", {
         "schema_version": 1, "voice": VOICE, "attribution": ATTRIBUTION,
-        "edition": {"id": "jlpt-n5-n4-n3-kanji-readings"}, "sample": [],
+        "edition": {"id": f"jlpt-{'-'.join(level for level in LEVELS if level in levels)}-kanji-readings"}, "sample": [],
         "assets": list(assets.values()), "content": list(content.values()),
         "counts": {"ready_audio_assets": len(assets), "ready_for_preview": len(content)},
     })
     print(json.dumps({
         level: Counter(row["status"] for row in decisions if row["level"] == level)
-        for level in LEVELS
+        for level in LEVELS if level in levels
     }))
     print(f"New synthesis jobs: {len(assets)}")
 
 
-def playback(mapping, export):
-    manifest = OUTPUT / "manifest.json"
+def playback(output, mapping, export):
+    manifest = output / "manifest.json"
     files, supplement = prepare(manifest, mapping)
     indexes = current_indexes()
     lookup = {key: (aid, index["files"][aid]) for index in indexes.values()
               for key, aid in index["shared"].items() if aid in index["files"]}
-    decisions = read(OUTPUT / "decisions.json")
+    decisions = read(output / "decisions.json")
+    levels = [level for level in LEVELS if any(row["level"] == level for row in decisions)]
     for row in decisions:
         status, level, glyph, label, key = (
             row[x] for x in ("status", "level", "glyph", "label", "key")
@@ -217,7 +222,7 @@ def playback(mapping, export):
     coverage = {}
     available = {key for index in indexes.values()
                  for key, aid in index["shared"].items() if aid in index["files"]}
-    for level in LEVELS:
+    for level in levels:
         rows = [row for row in decisions if row["level"] == level]
         missing = [
             row for row in rows
@@ -228,15 +233,15 @@ def playback(mapping, export):
             raise ValueError(f"A planned reading did not resolve in {level}")
         coverage[level] = {"total": len(rows), "resolved": len(rows) - len(missing),
                            "unresolved": missing}
-    write_json(OUTPUT / "playback-coverage.json", coverage)
-    for level in LEVELS:
-        write_json(OUTPUT / index_path(level).name, indexes[level], sort_keys=level != "n5")
+    write_json(output / "playback-coverage.json", coverage)
+    for level in levels:
+        write_json(output / index_path(level).name, indexes[level], sort_keys=level != "n5")
         if export:
             write_json(index_path(level), indexes[level], sort_keys=level != "n5")
 
 
-def retry(log_path):
-    manifest_path = OUTPUT / "manifest.json"
+def retry(output, log_path):
+    manifest_path = output / "manifest.json"
     manifest = read(manifest_path)
     failures = {}
     for line in log_path.read_text(encoding="utf-8").splitlines():
@@ -247,7 +252,12 @@ def retry(log_path):
         if asset["id"] in failures:
             # Modern Japanese merges the sounds of ぢ/じ and づ/ず.
             spoken = asset["expected_reading"].translate(str.maketrans("ぢづ", "じず"))
-            asset["query_text"] = asset["expected_reading"] = spoken
+            # If hiragana was misread as a particle, submit the same kana in katakana.
+            asset["query_text"] = (
+                "".join(chr(ord(c) + 96) if "ぁ" <= c <= "ゖ" else c for c in spoken)
+                if asset["query_text"] == spoken else spoken
+            )
+            asset["expected_reading"] = spoken
     write_json(manifest_path, manifest)
     print(f"Prepared verified kana inputs for {len(failures)} engine mismatches")
 
@@ -257,11 +267,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mapping", type=Path)
     mode.add_argument("--retry-log", type=Path)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--export-index", action="store_true")
     options = parser.parse_args()
     if options.mapping:
-        playback(options.mapping, options.export_index)
+        playback(options.output, options.mapping, options.export_index)
     elif options.retry_log:
-        retry(options.retry_log)
+        retry(options.output, options.retry_log)
     else:
-        build()
+        build(options.output)

@@ -429,6 +429,7 @@ it.each([
   ["n5", "n5"],
   ["n4", "n4"],
   ["n3", "n3"],
+  ["n2", "n2"],
   ["n5", "n4"],
 ] as const)("plays a %s reading from the %s index only after quiz reveal", async (level, index) => {
   vi.stubGlobal("crypto", webcrypto);

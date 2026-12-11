@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Square, Volume2 } from "lucide-react";
+import { audioIndexPaths } from "./audio-index-paths";
 import {
   createContext,
   useCallback,
@@ -16,11 +17,8 @@ export type LessonAudioKind =
   "kanji" | "component" | "word" | "sentence" | "term" | "quiz_choice";
 export const JAPANESE_AUDIO_ATTRIBUTION = "VOICEVOX:四国めたん";
 const bucket = "kanji-japanese-audio";
-const indexPath = "/assets/japanese-audio-index.json";
-const expansionIndexPath = "/assets/japanese-audio-n5-index.json";
-const n4IndexPath = "/assets/japanese-audio-n4-index.json";
-const n3IndexPath = "/assets/japanese-audio-n3-index.json";
-const n2IndexPath = "/assets/japanese-audio-n2-index.json";
+const { lessons: indexPath, n5: expansionIndexPath, n4: n4IndexPath, n3: n3IndexPath, n2: n2IndexPath } =
+  audioIndexPaths;
 const timeoutMs = 12_000;
 
 interface PlaybackIndex {
@@ -36,7 +34,9 @@ interface PlaybackIndex {
   local_preview?: true;
 }
 
-async function getIndex(path = indexPath) {
+async function getIndex(
+  path: (typeof audioIndexPaths)[keyof typeof audioIndexPaths] = indexPath,
+) {
   const response = await fetch(path);
   const html = response.headers.get("content-type")?.includes("text/html");
   if (path !== indexPath && (response.status === 404 || html)) return null;

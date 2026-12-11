@@ -45,9 +45,9 @@ require(rootRules.ignores("private/book.json") &&
 manifest.root_inputs_restricted = true;
 const audioIndexes = [
   "assets/japanese-audio-index.json",
-  "assets/japanese-audio-n3-index.json",
-  "assets/japanese-audio-n4-index.json",
-  "assets/japanese-audio-n5-index.json",
+  ...fs.readdirSync(path.join(root, "frontend/public/assets"))
+    .filter((name) => /^japanese-audio-n[1-5]-index\.json$/.test(name))
+    .map((name) => `assets/${name}`),
 ];
 const requiredFrontendInputs = [
   ".vercelignore", "vercel.json", "package.json", "package-lock.json",
