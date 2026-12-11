@@ -76,10 +76,11 @@ is excluded from Git/uploads; Vercel must build again with actual per-project
 environment variables. No real deployment origins have been invented or written
 into local credential files.
 
-Private evidence under private/deployment-review/: upload-manifest.json,
-backend-smoke.json, config-validation.json, linux-dependencies.json,
-missing-env-build.json and isolated backend-input directories. Do not upload
-that directory or share raw resolver/log files.
+The retained private evidence under `private/deployment-review/` includes
+`upload-manifest.json`, `backend-smoke.json`, `config-validation.json`,
+`linux-dependencies.json` and `missing-env-build.json`. The package checks
+create fresh input directories. Run `prepare_uv_runtime_check.py` in that
+directory before repeating `verify_uv_manifest.py`.
 
 ## Remaining decisions and approval gates
 

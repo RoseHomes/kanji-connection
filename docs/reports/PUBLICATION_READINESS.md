@@ -157,7 +157,7 @@ All 144 protected application, configuration, dataset, correction and environmen
 hashes matched the original audit snapshot before the authorized follow-up. The follow-up
 permits only the four named source replacements. Of the 144 baseline files, 141 still
 match and three contain authorized changes. The browser test was outside that baseline;
-comparison with the preserved clean export confirms only its two title assertions changed.
+comparison with the clean export at the time confirmed only its two title assertions changed.
 Raw manifests, findings, build logs and source fingerprints stay private.
 
 ## Final licensing and staged-publication review - 2026-11-18
@@ -191,6 +191,8 @@ public Python dependencies are reused only after requirements equality is verifi
 Reserved nonsecret fixture origins are used for the build; this output is not a
 deployment artifact. Application integration suites and live services are not retested.
 Documentation-only updates afterward do not change the built application snapshot.
+The isolated exports were temporary. To repeat this check, run
+`private/publication-audit/build_export.py` before `build_staged.py`.
 
 Real lesson metadata continues to come from PostgreSQL in database mode through the
 existing repository and learning APIs. Hosted privacy checks and lesson editorial

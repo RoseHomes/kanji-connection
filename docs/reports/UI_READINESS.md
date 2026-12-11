@@ -56,11 +56,10 @@ integration tests.
   focused test failed. Full previously completed Auth/persistence/database
   suites were not rerun.
 
-Private evidence: `private/ui-review/review.json`, `states.json`,
-`navigation.json`, `mobile-controls.json`, `integrity.json` and screenshots.
-These contain private book views and remain excluded from Git and frontend
-bundles. No screenshots are published. `context-results.json` records the five
-additional contextual-card checks.
+The retained private evidence under `private/ui-review/` includes `review.json`,
+`states.json`, `navigation.json`, `mobile-controls.json` and `integrity.json`.
+`context-results.json` records the five additional contextual-card checks.
+The screenshots were temporary review outputs.
 
 ## Read-only access and remaining limits
 
