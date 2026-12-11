@@ -17,7 +17,7 @@ export type LessonAudioKind =
   "kanji" | "component" | "word" | "sentence" | "term" | "quiz_choice";
 export const JAPANESE_AUDIO_ATTRIBUTION = "VOICEVOX:四国めたん";
 const bucket = "kanji-japanese-audio";
-const { lessons: indexPath, n5: expansionIndexPath, n4: n4IndexPath, n3: n3IndexPath, n2: n2IndexPath } =
+const { lessons: indexPath, n5: expansionIndexPath, n4: n4IndexPath, n3: n3IndexPath, n2: n2IndexPath, n1: n1IndexPath } =
   audioIndexPaths;
 const timeoutMs = 12_000;
 
@@ -100,6 +100,7 @@ interface AudioContextValue {
   n4?: PlaybackIndex;
   n3?: PlaybackIndex;
   n2?: PlaybackIndex;
+  n1?: PlaybackIndex;
   slug?: string;
   quizOnly: boolean;
   exactOnly: boolean;
@@ -133,6 +134,7 @@ export function LessonAudio({
 }) {
   const origin = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
   const active = enabled && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin);
+  const includeN1 = includeExpansion && (!slug || slug === "jlpt:n1");
   const index = useQuery({
     queryKey: ["japanese-lesson-audio-index"],
     queryFn: () => getIndex(),
@@ -165,6 +167,13 @@ export function LessonAudio({
     queryKey: ["japanese-n2-audio-index"],
     queryFn: () => getIndex(n2IndexPath),
     enabled: active && includeExpansion,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const n1 = useQuery({
+    queryKey: ["japanese-n1-audio-index"],
+    queryFn: () => getIndex(n1IndexPath),
+    enabled: active && includeN1,
     staleTime: Infinity,
     retry: false,
   });
@@ -242,6 +251,7 @@ export function LessonAudio({
           n4: includeExpansion ? n4.data ?? undefined : undefined,
           n3: includeExpansion ? n3.data ?? undefined : undefined,
           n2: includeExpansion ? n2.data ?? undefined : undefined,
+          n1: includeN1 ? n1.data ?? undefined : undefined,
           slug,
           quizOnly,
           exactOnly,
@@ -254,7 +264,7 @@ export function LessonAudio({
   return (
     <LessonAudioContext.Provider value={value}>
       {children}
-      {active && (index.isError || (includeExpansion && (expansion.isError || n4.isError || n3.isError || n2.isError))) && (
+      {active && (index.isError || (includeExpansion && (expansion.isError || n4.isError || n3.isError || n2.isError)) || (includeN1 && n1.isError)) && (
         <div className="lesson-audio-notice">
           เสียงภาษาญี่ปุ่นยังโหลดไม่ได้{" "}
           <button type="button" onClick={() => {
@@ -263,6 +273,7 @@ export function LessonAudio({
             if (includeExpansion && n4.isError) void n4.refetch();
             if (includeExpansion && n3.isError) void n3.refetch();
             if (includeExpansion && n2.isError) void n2.refetch();
+            if (includeN1 && n1.isError) void n1.refetch();
           }}>
             ลองใหม่
           </button>
@@ -283,6 +294,7 @@ export interface LessonAudioClip {
 }
 
 function scopedAudioIndex(context: AudioContextValue | null, lesson: string | undefined) {
+  if (lesson === "jlpt:n1") return context?.n1;
   if (lesson === "jlpt:n2") return context?.n2;
   if (lesson === "jlpt:n3") return context?.n3;
   if (lesson === "jlpt:n4") return context?.n4;
@@ -319,7 +331,7 @@ export function LessonAudioRow({
   const lesson = slug || context?.slug;
   const levelIndex = scopedAudioIndex(context, lesson);
   const readingExample = kind === "kanji" && reading
-    ? [levelIndex, context?.expansion, context?.n4, context?.n3, context?.n2]
+    ? [levelIndex, context?.expansion, context?.n4, context?.n3, context?.n2, context?.n1]
       .map(index => index?.reading_contexts?.[text]?.[reading.trim().normalize("NFC")])
       .find(Boolean)
     : undefined;
@@ -359,7 +371,7 @@ export function LessonAudioRow({
   function resolveExpansionClip(key: string) {
     if (!context || (lesson && context.index.lessons[lesson]?.[key] === "")) return;
     for (const [level, index] of [
-      ["n5", context.expansion], ["n4", context.n4], ["n3", context.n3], ["n2", context.n2],
+      ["n5", context.expansion], ["n4", context.n4], ["n3", context.n3], ["n2", context.n2], ["n1", context.n1],
     ] as const) {
       const file = index?.files[index.shared[key]];
       if (file) return {
@@ -452,7 +464,7 @@ export function KanjiReadingContexts({ character }: { character: string }) {
   const scoped = scopedAudioIndex(context, context?.slug);
   const words = scoped?.contexts?.[character]?.length ? scoped.contexts[character]
     : context?.expansion?.contexts?.[character] ?? context?.n4?.contexts?.[character]
-      ?? context?.n3?.contexts?.[character] ?? context?.n2?.contexts?.[character];
+      ?? context?.n3?.contexts?.[character] ?? context?.n2?.contexts?.[character] ?? context?.n1?.contexts?.[character];
   if (!words?.length) return null;
   return <details className="reading-contexts">
     <summary>ฟังคำอ่านในคำศัพท์</summary>
@@ -461,7 +473,8 @@ export function KanjiReadingContexts({ character }: { character: string }) {
         <span lang="ja">{text}（{reading}）</span>
         {meaning_th && <span> · {meaning_th}</span>}
         {level && (level === 5 || (level === 4 && context?.slug === "jlpt:n3")
-          || (level > 2 && context?.slug === "jlpt:n2")) && (
+          || (level > 2 && context?.slug === "jlpt:n2")
+          || (level > 1 && context?.slug === "jlpt:n1")) && (
           <span className="count-label">พื้นฐาน N{level}</span>
         )}
       </LessonAudioRow>

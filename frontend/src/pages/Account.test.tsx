@@ -123,6 +123,7 @@ it("passes fresh Turnstile tokens to login, signup and reset and clears expired 
     expect.objectContaining({ options: { captchaToken: "login-token" } }),
   );
   expect(login).toBeDisabled();
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledTimes(3));
 
   fireEvent.click(screen.getByRole("button", { name: "ยังไม่มีบัญชี · สมัครสมาชิก" }));
   await waitFor(() => expect(renderWidget).toHaveBeenCalledTimes(4));

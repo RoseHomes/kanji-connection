@@ -15,6 +15,7 @@
 /public/assets/*
 !/public/assets/japanese-audio-index.json
 !/public/assets/japanese-audio-n2-index.json
+!/public/assets/japanese-audio-n1-index.json
 !/public/assets/japanese-audio-n3-index.json
 !/public/assets/japanese-audio-n4-index.json
 !/public/assets/japanese-audio-n5-index.json
@@ -34,6 +35,7 @@
 /frontend/public/assets/*
 !/frontend/public/assets/japanese-audio-index.json
 !/frontend/public/assets/japanese-audio-n2-index.json
+!/frontend/public/assets/japanese-audio-n1-index.json
 !/frontend/public/assets/japanese-audio-n3-index.json
 !/frontend/public/assets/japanese-audio-n4-index.json
 !/frontend/public/assets/japanese-audio-n5-index.json
@@ -53,7 +55,8 @@
 !/backend/app/
 **/app/book*.py
 **/app/content_schema.py
-**/app/editorial.py
+**/app/editorial*.py
+**/app/expansion_import.py
 **/app/json_content.py
 **/app/thai_references.py
 **/app/seed*.py

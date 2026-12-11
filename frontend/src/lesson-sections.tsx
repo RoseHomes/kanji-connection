@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Fragment, useId } from "react";
 import { ArrowUpRight, Lightbulb, GitCompareArrows } from "lucide-react";
-import { KanjiCard, Reading, ReadingAudioRow } from "./components";
+import { KanjiCard, Reading, ReadingAudioRow, SentenceSource } from "./components";
 import type { ComparisonItem, Kanji, LessonSection, SourceCard } from "./types";
 import { useLessonReturn, withLessonReturn } from "./lesson-return";
 import { AudioText, LessonAudioRow } from "./lesson-audio";
@@ -260,6 +260,7 @@ export function LessonSections({
                           <p>{s.meaning_th}</p>
                         </ReadingAudioRow>
                         {showSentenceNotes && s.note_th && <p className="reading-scope"><AudioText text={s.note_th} /></p>}
+                        {s.credit && <SentenceSource credit={s.credit} />}
                         {s.source_url && (
                           <details>
                             <summary>แหล่งเรียนรู้เพิ่มเติม</summary>

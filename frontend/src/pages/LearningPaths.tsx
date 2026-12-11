@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { DataState, EmptyState, Reading } from "../components";
+import { DataState, EmptyState, Reading, SentenceSource } from "../components";
 import { LessonAudio } from "../lesson-audio";
 import { LessonExperience } from "../lesson-experience";
 import { Chips, PageHeading } from "../ui";
@@ -249,7 +249,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
           <section className="path-section" aria-labelledby="path-items-title">
             <div className="path-section-heading">
               <h2 id="path-items-title">รายการที่เปิดให้เรียน</h2>
-              {kind === "jlpt" && (data.level === 2 || data.level === 3 || data.level === 4) && (
+              {kind === "jlpt" && (data.level === 1 || data.level === 2 || data.level === 3 || data.level === 4) && (
                 <Link className="text-link" to={`/review?jlpt=${data.level}`}>
                   ทบทวนด้วยแฟลชการ์ด <ArrowUpRight size={16} />
                 </Link>
@@ -345,7 +345,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                 {items.data.pages[0].total} รายการ
               </p>
             )}
-            <LessonAudio enabled exactOnly includeExpansion playbackScope={apiPath}>
+            <LessonAudio enabled exactOnly includeExpansion slug={kind === "jlpt" ? `jlpt:${slug}` : undefined} playbackScope={apiPath}>
             <div className="vocabulary-list path-item-list">
               {items.data?.pages
                 .flatMap((page) => page.items)
@@ -359,7 +359,8 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                         <Reading
                           text={item.text}
                           audioKind="kanji"
-                          slug={item.unit_key?.startsWith("n2-") || item.level === 2 ? "jlpt:n2"
+                          slug={item.unit_key?.startsWith("n1-") || item.level === 1 ? "jlpt:n1"
+                            : item.unit_key?.startsWith("n2-") || item.level === 2 ? "jlpt:n2"
                             : item.unit_key?.startsWith("n3-") || item.level === 3 ? "jlpt:n3"
                             : item.unit_key?.startsWith("n4-") || item.level === 4 ? "jlpt:n4"
                             : item.unit_key?.startsWith("n5-") || item.level === 5 ? "jlpt:n5" : undefined}
@@ -376,6 +377,7 @@ export function LearningPathPage({ kind }: { kind: PathKind }) {
                       <span className="count-label">N{item.level}</span>
                     )}
                     <p>{item.meaning_th}</p>
+                    {item.type === "sentence" && item.credit && <SentenceSource credit={item.credit} />}
                     {item.context_note_th && <p>{item.context_note_th}</p>}
                     {item.unit_key && (
                       <Link

@@ -283,6 +283,7 @@ it("reveals word and choice sounds only after server-confirmed reading feedback"
   fireEvent.click(await screen.findByRole("radio", { name: /やま/ }));
   expect(screen.queryByRole("button", { name: /ฟังเสียง/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /ตรวจคำตอบ/ }));
+  await waitFor(() => expect(document.querySelector(".answer-feedback")).not.toBeNull());
   expect(
     await screen.findByRole("button", { name: "ฟังเสียง 山 (やま)" }),
   ).toBeVisible();
@@ -430,6 +431,7 @@ it.each([
   ["n4", "n4"],
   ["n3", "n3"],
   ["n2", "n2"],
+  ["n1", "n1"],
   ["n5", "n4"],
 ] as const)("plays a %s reading from the %s index only after quiz reveal", async (level, index) => {
   vi.stubGlobal("crypto", webcrypto);

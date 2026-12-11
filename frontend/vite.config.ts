@@ -47,7 +47,9 @@ export default defineConfig(({ mode, command }) => {
         : {}),
       proxy: {
         "/api":
-          mode === "development" && process.env.N2_LOCAL_API === "8189"
+          mode === "development" && process.env.N1_LOCAL_API === "8191"
+            ? "http://127.0.0.1:8191"
+            : mode === "development" && process.env.N2_LOCAL_API === "8189"
             ? "http://127.0.0.1:8189"
             : mode === "development" && process.env.N3_LOCAL_API === "8187"
             ? "http://127.0.0.1:8187"
@@ -90,6 +92,15 @@ export default defineConfig(({ mode, command }) => {
                 rewrite: () => "/__n2_audio/index.json",
               },
               "/__n2_audio": "http://127.0.0.1:8189",
+            }
+          : {}),
+        ...(mode === "development" && process.env.N1_LOCAL_API === "8191"
+          ? {
+              "/assets/japanese-audio-n1-index.json": {
+                target: "http://127.0.0.1:8191",
+                rewrite: () => "/__n1_audio/index.json",
+              },
+              "/__n1_audio": "http://127.0.0.1:8191",
             }
           : {}),
         ...(mode === "editorial"

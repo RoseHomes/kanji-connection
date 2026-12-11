@@ -425,7 +425,7 @@ def jlpt_review_cards(
         for item, schedule, context_note in rows:
             meaning = (
                 scoped_kanji_meaning(item.meaning_th, context_note, level) if kind == "kanji"
-                else scoped_meaning(item.meaning_th, context_note, level == 3)
+                else scoped_meaning(item.meaning_th, context_note, level in (1, 3))
             )
             results.append({
                 "type": kind,

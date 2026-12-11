@@ -2,7 +2,11 @@
 
 ทั้ง N4 และ N5 ใช้ `ImportPlan` และ `apply_plan` จาก `backend/app/expansion_import.py` เพื่อตรวจแผนและเพิ่มข้อมูลด้วยตัวเขียนแบบ insert-only ร่วมกับตัวนำเข้าหนังสือ ส่วนที่ 1–5 อธิบายคำสั่งของงาน N5 เดิม รวมถึง `scripts/import_learning_content.py` ซึ่งจำกัดคำสั่ง `apply` ให้ใช้ PostgreSQL ที่ `127.0.0.1` ชื่อ `kanji_test` หรือ `kanji_expansion_dev` ผ่าน `EXPANSION_TEST_DATABASE_URL`
 
-โมเดลแผนรองรับระดับ N5–N1 ตัวอ่าน OpenJLPT มีไฟล์ตรึงรุ่นสำหรับ N5 และ N4 แล้ว แผนที่มีเฉพาะหมวดสามารถใช้ `reference: null` และไม่มี `assignments`
+โมเดลแผนและตัวอ่าน OpenJLPT รองรับไฟล์ตรึงรุ่นตั้งแต่ N5 ถึง N1 แผนที่มีเฉพาะหมวดสามารถใช้ `reference: null` และไม่มี `assignments`
+
+สำหรับ N1 ให้รัน `scripts/prepare_jlpt_n1.py --capture-current` ด้วยสภาพแวดล้อม Python เดียวกับ N2 สคริปต์อ่านฐานข้อมูลเพื่อบันทึกแคตตาล็อก และใช้ไฟล์ TSV ใน `content/jlpt-n1/` เพื่อประกอบแผน ตัวเลขเซนส์ของคำศัพท์เริ่มจาก 1 ตามลำดับของเซนส์ JMdict ที่ใช้ได้กับรูปเขียนและคำอ่านนั้น ระบุ `--require-complete` เพื่อตรวจว่ารายการอ้างอิงทุกแถวมีผลพิจารณา ก่อนเข้าสู่ขั้นตอนซ้อมและตรวจการเผยแพร่
+
+หลักฐานการเปิดใช้ N1 อยู่ใน `private/jlpt-n1-import/` โดย `catalog-snapshot.json` เก็บข้อมูลก่อนนำเข้า `restore-rehearsal.json` เก็บผลทดสอบกู้คืนในฐานแยก และ `final-production-activation.json` เก็บรหัสระเบียนที่เผยแพร่ หากต้องพัก N1 ให้ใช้รหัสหน่วยใหม่จากใบผลนั้นปิดเฉพาะเส้นทาง N1 และสามหน่วยที่เพิ่มในหมวดเดิม โดยเก็บรหัสระเบียนและประวัติของผู้เรียนไว้ การเผยแพร่ข้อมูลกับ Storage แยกจากการดีพลอยแอป ดัชนี `frontend/public/assets/japanese-audio-n1-index.json` ใช้ชุดเสียงที่ตรวจแฮชจาก URL สาธารณะแล้ว
 
 ## โครงสร้างไฟล์ JLPT
 

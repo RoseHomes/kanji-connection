@@ -96,7 +96,22 @@ N2_FILES = {
     ),
     **{name: FILES[name] for name in ("NOTICE.md", "LICENSE")},
 }
-SOURCES = {2: N2_FILES, 3: N3_FILES, 4: N4_FILES, 5: FILES}
+N1_FILES = {
+    "kanji-n1.csv": (
+        "data/csv/kanji-n1.csv",
+        "a662d88ea06752d1924aa1825edbfc2ffb611452766f58ae7a94fb1dfc02bec3",
+    ),
+    "vocab-n1.csv": (
+        "data/csv/vocab-n1.csv",
+        "6eff6ba068a3951c29f9296a50016dee6c39060d43a13ad33a1e136f2928d35b",
+    ),
+    "vocab-n1.json": (
+        "data/json/vocab/n1.json",
+        "09325eb676ec26044e9019afb5ddd460a394a0d8cb51b0b34d30d03124c131ff",
+    ),
+    **{name: FILES[name] for name in ("NOTICE.md", "LICENSE")},
+}
+SOURCES = {1: N1_FILES, 2: N2_FILES, 3: N3_FILES, 4: N4_FILES, 5: FILES}
 N3_SOURCE_CONSTRUCTION = "https://www.kyozai.jpf.go.jp/kyozai/material/BMA00001/ja/render.do"
 # Phrase forms are checked against their lexical stems. The associated entry
 # supplies evidence for the stem, and does not identify the entire phrase.
@@ -114,6 +129,21 @@ N2_OTHER_READINGS = {
     "そうっと": ("そっと", "そっと"),
     "ぴたり": ("ぴったり", "ぴったり"),
     "リポート": ("レポート", "れぽーと"),
+}
+N1_DICTIONARY_CORRECTIONS = {
+    "嫋か": ("1566110", "しなやか", "しなやか"),
+    "其れ共": ("1007010", "それとも", "それとも"),
+    "中腹": ("1425430", "中っ腹", "ちゅうっぱら"),
+    "何々": ("1188630", "どれどれ", "どれどれ"),
+}
+N1_ADVERB_STEMS = {
+    "煌々と": ("1569020", "煌々", "こうこう", "と"),
+    "矢鱈に": ("1537780", "矢鱈", "やたら", "に"),
+}
+N1_CANONICAL_VARIANTS = {
+    "ウェートレス": ("1025690", "ウエートレス", "うえーとれす"),
+    "タイヤ": ("1076120", "タイア", "たいあ"),
+    "レクリエーション": ("1144860", "レクリェーション", "れくりぇーしょん"),
 }
 
 
@@ -177,7 +207,7 @@ def read_csv(data, required, level=5):
         yield number, row
 
 
-def dictionary_evidence(path, wanted):
+def dictionary_evidence(path, wanted, *, details=False):
     metadata = json.loads(path.with_name(path.name + ".source.json").read_bytes())
     raw = verify_file(path, metadata["sha256"])
     result = {}
@@ -226,6 +256,15 @@ def dictionary_evidence(path, wanted):
                         for s in node.findall("sense")
                     ],
                 }
+                if details:
+                    active_pos = []
+                    for sense, evidence in zip(node.findall("sense"), result[key]["senses"], strict=True):
+                        active_pos = evidence["pos"] or active_pos
+                        evidence["pos"] = active_pos
+                        evidence.update({
+                            tag: [label.text for label in sense.findall(tag)]
+                            for tag in ("field", "misc", "dial", "s_inf")
+                        })
             root.remove(node)
     return result, {
         "url": metadata["url"],
@@ -257,10 +296,13 @@ def load_reference(folder, jmdict, level=5):
         )
     )
     wanted = {r["jmdict_id"] for _, r in vocab if r["jmdict_id"]}
+    if level == 1:
+        wanted.update(v[0] for v in N1_DICTIONARY_CORRECTIONS.values())
+        wanted.update(v[0] for v in N1_ADVERB_STEMS.values())
     if level == 2:
         wanted.update(phrase[0] for phrase in N2_PHRASES.values())
         wanted.add("2088750")
-    dictionary, dictionary_source = dictionary_evidence(jmdict, wanted)
+    dictionary, dictionary_source = dictionary_evidence(jmdict, wanted, details=level == 1)
     inventory = []
     for order, row in read_csv(
         raw[kanji_file],
@@ -300,7 +342,7 @@ def load_reference(folder, jmdict, level=5):
             raise ValueError("CSV and JSON vocabulary identities differ")
         dictionary_id = row["jmdict_id"] or None
         lexeme = dictionary.get(dictionary_id, {"pairs": [], "senses": []})
-        kana_form = level in (2, 3, 4) and kana(text) == reading and reading in lexeme.get("kana_forms", ())
+        kana_form = level in (1, 2, 3, 4) and kana(text) == reading and reading in lexeme.get("kana_forms", ())
         stem = reading.removesuffix("する")
         verbal_noun = (
             level in (2, 3, 4) and stem != reading and kana(text) == reading
@@ -320,7 +362,7 @@ def load_reference(folder, jmdict, level=5):
                 {"text": w, "reading": r}
                 for w, r in lexeme["pairs"]
                 if (w, r) != (text, reading) and (
-                    level == 5 or r == reading or text == w
+                    level in (1, 5) or r == reading or text == w
                 )
             ]
             if confirmed
@@ -372,11 +414,28 @@ def load_reference(folder, jmdict, level=5):
                 "example_candidates": sentence_refs,
             }
         )
-        if level in (2, 3, 4):
+        if level in (1, 2, 3, 4):
             inventory[-1]["dictionary_match"] = (
                 "suru derivation" if verbal_noun else "kana spelling" if kana_form
                 else "exact restricted pair" if confirmed else "unresolved"
             )
+        if level == 1 and confirmed:
+            aliases.extend(
+                alias for sound in lexeme.get("kana_forms", ())
+                if (alias := {"text": sound, "reading": sound}) not in aliases
+                and (text, reading) != (sound, sound)
+            )
+            if text in N1_CANONICAL_VARIANTS:
+                number, form, sound = N1_CANONICAL_VARIANTS[text]
+                if dictionary_id != number:
+                    raise ValueError(f"N1 loanword dictionary identity changed: {text}")
+                alternate = {"text": form, "reading": sound}
+                if alternate not in aliases:
+                    aliases.append(alternate)
+                inventory[-1].update(
+                    canonical_form=form, canonical_reading=sound,
+                    dictionary_match="verified loanword; retained published spelling and reading variant",
+                )
         if construction:
             inventory[-1]["dictionary_match"] = "attested construction from JMdict 1168660"
             inventory[-1]["external_evidence"] = N3_SOURCE_CONSTRUCTION
@@ -417,11 +476,41 @@ def load_reference(folder, jmdict, level=5):
                 aliases.append({"text": other_form, "reading": other_reading})
             if text == reading == "よる" and dictionary_id == "1168660":
                 aliases.append({"text": "によると", "reading": "によると"})
+        if level == 1 and not confirmed:
+            review = inventory[-1]
+            if text in N1_DICTIONARY_CORRECTIONS:
+                number, form, sound = N1_DICTIONARY_CORRECTIONS[text]
+                source = dictionary[number]
+                if reading != sound or not (
+                    (form, sound) in source["pairs"] or form == sound and sound in source["kana_forms"]
+                ):
+                    raise ValueError(f"Reviewed N1 form no longer attested: {form}/{sound}")
+                applicable = [
+                    sense for sense in source["senses"]
+                    if (not sense["written_restrictions"] or form in sense["written_restrictions"])
+                    and (not sense["reading_restrictions"] or sound in sense["reading_restrictions"])
+                ]
+                review.update(
+                    dictionary_id=number, dictionary_pair_verified=True, dictionary_senses=applicable,
+                    dictionary_match="corrected written form",
+                    canonical_form=form, aliases=[{"text": form, "reading": sound}],
+                )
+            elif text in N1_ADVERB_STEMS:
+                number, form, sound, ending = N1_ADVERB_STEMS[text]
+                source = dictionary[number]
+                if (form, sound) not in source["pairs"] or (text, reading) != (form + ending, sound + ending):
+                    raise ValueError(f"Reviewed N1 adverb no longer attested: {text}/{reading}")
+                review.update(
+                    dictionary_pair_verified=True, dictionary_senses=source["senses"],
+                    dictionary_match=f"adverbial phrase built on JMdict {number}: {form} + {ending}",
+                    aliases=[{"text": reading, "reading": reading}],
+                )
     counts = Counter(row["kind"] for row in inventory)
     if (
         (level == 5 and counts != {"kanji": 84, "vocabulary": 674})
         or (level == 3 and counts != {"kanji": 387, "vocabulary": 1659})
         or (level == 2 and counts != {"kanji": 398, "vocabulary": 1778})
+        or (level == 1 and counts != {"kanji": 1345, "vocabulary": 3070})
         or len(examples) != len(vocab)
         or len(json_rows) != len(vocab)
     ):

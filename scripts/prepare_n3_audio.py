@@ -177,7 +177,7 @@ def build(output=OUTPUT, editorial=EDITORIAL, level=3, spoken=SPOKEN, extra_cont
             continue
         assets[asset] = {
             "id": asset, "input": identity,
-            "query_text": reading if level == 2 and asset in mismatches else text,
+                "query_text": reading if level in (1, 2) and asset in mismatches else text,
             "expected_reading": reading,
             "path": f"wav/{asset}.wav", "status": "ready_for_preview", "content_ids": [key],
         }

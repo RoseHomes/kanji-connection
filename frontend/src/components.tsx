@@ -1,7 +1,7 @@
 import { ArrowRight, RotateCcw, BookOpen, LockKeyhole } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
-import type { Kanji } from "./types";
+import type { Kanji, SentenceCredit } from "./types";
 import type { ComparisonCharacter } from "./presentation-types";
 import { StudyContent } from "./study-content";
 import { useLessonReturn, withLessonReturn } from "./lesson-return";
@@ -13,6 +13,19 @@ import {
   LessonAudioRow,
   type LessonAudioKind,
 } from "./lesson-audio";
+
+export function SentenceSource({ credit }: { credit: SentenceCredit }) {
+  const licenseUrl = credit.license === "CC BY 2.0 FR"
+    ? "https://creativecommons.org/licenses/by/2.0/fr/"
+    : "https://creativecommons.org/publicdomain/zero/1.0/";
+  return (
+    <small>
+      <a className="inline-link" href={credit.source_url}>{credit.attribution}</a>
+      {" · "}<a className="inline-link" href={licenseUrl}>{credit.license}</a>
+      {" · แปลเป็นภาษาไทย"}
+    </small>
+  );
+}
 
 export function LoadingState({ children = "กำลังโหลดข้อมูล…" }: { children?: ReactNode }) {
   return (

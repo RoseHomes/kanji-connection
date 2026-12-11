@@ -121,6 +121,7 @@ export interface SectionBlock {
     meaning_th: string;
     note_th: string;
     source_url: string;
+    credit?: SentenceCredit;
   }[];
   comparison_rubric?: {
     model_response_th: string;
@@ -137,6 +138,12 @@ export interface SectionBlock {
     type: string;
   }[];
   exercise_c_prompt?: string;
+}
+
+export interface SentenceCredit {
+  source_url: string;
+  attribution: string;
+  license: "CC BY 2.0 FR" | "CC0 1.0";
 }
 export interface LessonSection {
   kind: string;

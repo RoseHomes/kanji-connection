@@ -139,7 +139,7 @@ class Engine:
 
 def pronunciation(text):
     """Compare standard Japanese morae across kana spellings."""
-    text = re.sub(r"[\s、。？！!?・]", "", hiragana(text)).translate(
+    text = re.sub(r"[\s、。？！!?・「」『』（）()]", "", hiragana(text)).translate(
         str.maketrans("をぢづ", "おじず")
     )
     vowels = {

@@ -1,4 +1,4 @@
-import type { Kanji, LessonSection, SourceCard } from "./types";
+import type { Kanji, LessonSection, SentenceCredit, SourceCard } from "./types";
 
 export type PathKind = "category" | "jlpt";
 export type ItemType = "kanji" | "vocabulary" | "sentence";
@@ -46,7 +46,8 @@ interface ItemBase {
 export type LearningItem = ItemBase &
   (
     | { type: "kanji"; kanji: Kanji }
-    | { type: "vocabulary" | "sentence"; reading: string; usage_notes: string }
+    | { type: "vocabulary"; reading: string; usage_notes: string }
+    | { type: "sentence"; reading: string; usage_notes: string; credit?: SentenceCredit | null }
   );
 
 export interface ItemPage {
@@ -121,6 +122,7 @@ export function unitLesson(unit: LearningUnit) {
           .filter(Boolean)
           .join("\n"),
         source_url: "",
+        credit: item.credit ?? undefined,
       });
     }
   }

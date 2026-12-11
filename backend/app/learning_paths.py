@@ -4,13 +4,14 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 import unicodedata
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, case, cast, func, or_, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from .database import publication_read_session
 from .learning_presentation import (
@@ -102,10 +103,17 @@ class VocabularyItem(Item):
     usage_notes: str
 
 
+class SentenceCredit(BaseModel):
+    source_url: str
+    attribution: str
+    license: Literal["CC BY 2.0 FR", "CC0 1.0"]
+
+
 class SentenceItem(Item):
     type: Literal["sentence"] = "sentence"
     reading: str
     usage_notes: str
+    credit: SentenceCredit | None = None
 
 
 LearningItem = Annotated[KanjiItem | VocabularyItem | SentenceItem, Field(discriminator="type")]
@@ -137,24 +145,13 @@ def _visible_items(path_ids, q="", item_type=None):
         (item.vocabulary_id.is_not(None), "vocabulary"),
         else_="sentence",
     )
-    assignment = (
-        select(JLPTAssignment.id)
-        .where(
-            JLPTAssignment.release_id == path.jlpt_release_id,
-            JLPTAssignment.level == path.jlpt_level,
-            or_(
-                JLPTAssignment.kanji_id == item.kanji_id,
-                JLPTAssignment.vocabulary_id == item.vocabulary_id,
-            ),
-        )
-        .correlate(path, item)
+    kanji_assignment = aliased(JLPTAssignment)
+    word_assignment = aliased(JLPTAssignment)
+    reference_key = func.coalesce(kanji_assignment.reference_key, word_assignment.reference_key)
+    reference_order = func.coalesce(
+        kanji_assignment.match_provenance["reference_order"].as_integer(),
+        word_assignment.match_provenance["reference_order"].as_integer(),
     )
-    reference_key = assignment.with_only_columns(
-        func.min(JLPTAssignment.reference_key)
-    ).scalar_subquery()
-    reference_order = assignment.with_only_columns(
-        func.min(JLPTAssignment.match_provenance["reference_order"].as_integer()),
-    ).scalar_subquery()
     query = (
         select(
             item.id.label("membership_id"),
@@ -180,6 +177,16 @@ def _visible_items(path_ids, q="", item_type=None):
         .outerjoin(kanji, kanji.id == item.kanji_id)
         .outerjoin(word, word.id == item.vocabulary_id)
         .outerjoin(sentence, sentence.id == item.sentence_id)
+        .outerjoin(kanji_assignment, and_(
+            kanji_assignment.release_id == path.jlpt_release_id,
+            kanji_assignment.level == path.jlpt_level,
+            kanji_assignment.kanji_id == item.kanji_id,
+        ))
+        .outerjoin(word_assignment, and_(
+            word_assignment.release_id == path.jlpt_release_id,
+            word_assignment.level == path.jlpt_level,
+            word_assignment.vocabulary_id == item.vocabulary_id,
+        ))
         .where(
             item.path_id.in_(path_ids),
             *_public_paths(),
@@ -189,7 +196,8 @@ def _visible_items(path_ids, q="", item_type=None):
                 and_(word.status == "published", word.access_tier == "free"),
                 and_(sentence.status == "published", sentence.access_tier == "free"),
             ),
-            or_(path.kind == "category", item.sentence_id.is_not(None), assignment.exists()),
+            or_(path.kind == "category", item.sentence_id.is_not(None),
+                kanji_assignment.id.is_not(None), word_assignment.id.is_not(None)),
         )
     )
     if item_type:
@@ -232,7 +240,7 @@ def _visible_items(path_ids, q="", item_type=None):
                     for reading in sorted(legacy_readings)
                 ),
                 normalized_reading,
-                and_(path.jlpt_level.in_((3, 4)), contains(item.context_note_th, q)),
+                and_(path.jlpt_level.in_((1, 3, 4)), contains(item.context_note_th, q)),
             )
         )
     return query
@@ -265,7 +273,7 @@ def scoped_meaning(meaning, note, use_scope):
 
 
 def scoped_kanji_meaning(meaning, note, level):
-    return scoped_meaning(meaning, note, not meaning or level in (3, 4))
+    return scoped_meaning(meaning, note, not meaning or level in (1, 3, 4))
 
 
 def scoped_kanji_ids(kind: PathKind, slug: str, include_prerequisites: bool = False):
@@ -417,13 +425,24 @@ def _items(db, rows):
                 VocabularyItem(
                     **common,
                     text=word.written_form,
-                    meaning_th=scoped_meaning(word.meaning_th, row.context_note_th, row.level == 3),
+                    meaning_th=scoped_meaning(word.meaning_th, row.context_note_th, row.level in (1, 3)),
                     reading=word.reading,
                     usage_notes=word.usage_notes,
                 )
             )
         else:
             sentence = sentences[row.target_id]
+            provenance = sentence.provenance
+            source_url = provenance.get("source_url", "")
+            credit = None
+            if (
+                isinstance(source_url, str)
+                and re.fullmatch(r"https://tatoeba\.org/sentences/show/\d+", source_url)
+                and isinstance(provenance.get("attribution"), str)
+                and provenance["attribution"].strip()
+                and provenance.get("license") in {"CC BY 2.0 FR", "CC0 1.0"}
+            ):
+                credit = SentenceCredit.model_validate(provenance)
             result.append(
                 SentenceItem(
                     **common,
@@ -431,6 +450,7 @@ def _items(db, rows):
                     meaning_th=sentence.meaning_th,
                     reading=sentence.reading,
                     usage_notes=sentence.usage_notes_th,
+                    credit=credit,
                 )
             )
     return result
@@ -639,15 +659,26 @@ def _unit_questions(kind, slug, unit_key, items):
         return questions
 
     words = build([x for x in items if isinstance(x, VocabularyItem) and x.meaning_th
-                   and (x.level == 3 or not x.context_note_th.startswith(SCOPE_MEANING_PREFIX))], "word")
+                   and (x.level in (1, 3) or not x.context_note_th.startswith(SCOPE_MEANING_PREFIX))], "word")
     glyphs = build([x for x in items if isinstance(x, KanjiItem) and x.meaning_th], "unit-kanji")
     return (words[:1] + glyphs[:1] + words[1:] + glyphs[1:])[:5]
 
 
 @router.get("/{kind}/{slug}/units/{unit_key}/practice")
 def unit_practice(kind: PathKind, slug: Slug, unit_key: Slug, db: ReadSession):
-    unit = unit_detail(kind, slug, unit_key, db)
-    return [public_question(question) for question in _unit_questions(kind, slug, unit_key, unit.items)]
+    return [public_question(question) for question in _public_unit_questions(db, kind, slug, unit_key)]
+
+
+def _public_unit_questions(db, kind, slug, unit_key):
+    path = _find_path(db, kind, slug)
+    rows = db.execute(
+        _visible_items([path.id])
+        .where(LearningUnit.unit_key == unit_key)
+        .order_by(LearningPathItem.sort_order, LearningPathItem.id)
+    ).all()
+    if not rows:
+        raise HTTPException(404, "ไม่พบหน่วยเรียนที่เผยแพร่")
+    return _unit_questions(kind, slug, unit_key, _items(db, rows))
 
 
 @router.post("/{kind}/{slug}/units/{unit_key}/practice/{question_id}/check")
@@ -655,9 +686,8 @@ def check_unit_practice(
     kind: PathKind, slug: Slug, unit_key: Slug, question_id: Annotated[str, Path(max_length=80)],
     body: ChoiceInput, response: Response, db: ReadSession,
 ):
-    unit = unit_detail(kind, slug, unit_key, db)
     _, _, result = evaluate_choice(
-        _unit_questions(kind, slug, unit_key, unit.items), question_id, body.option_id
+        _public_unit_questions(db, kind, slug, unit_key), question_id, body.option_id
     )
     response.headers["Cache-Control"] = "private, no-store"
     return result

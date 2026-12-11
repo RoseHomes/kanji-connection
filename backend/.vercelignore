@@ -19,7 +19,8 @@
 !/backend/app/
 **/app/book*.py
 **/app/content_schema.py
-**/app/editorial.py
+**/app/editorial*.py
+**/app/expansion_import.py
 **/app/json_content.py
 **/app/thai_references.py
 **/app/seed*.py
