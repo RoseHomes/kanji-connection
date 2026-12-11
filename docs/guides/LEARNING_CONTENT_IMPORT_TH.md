@@ -14,6 +14,8 @@
 
 ไฟล์น้ำหนัก MADLAD เป็นข้อมูลดาวน์โหลดสำหรับการทดลองแปลของ N1 หากต้องใช้ซ้ำ ให้ดาวน์โหลด `model.bin` ลงใน `private/jlpt-n1-import/models/madlad/` แล้วตรวจ SHA-256 กับ `manifest.json` ในโฟลเดอร์เดียวกัน [แหล่งไฟล์ MADLAD](https://huggingface.co/Zoowr/madlad400-3b-mt-ct2-int8/blob/dc87a252892a42d835675f68543d574709d1d8f1/model.bin)
 
+หากต้องรันเครื่องมือช่วยบรรณาธิการ N1 เดิม ให้ติดตั้งเฉพาะชุดที่สคริปต์ใช้ใน Python 3.13 สำหรับ `choose-examples.py` ใช้ `pip install fugashi==1.5.2 unidic-lite==1.0.8` ส่วน `translate-glosses.py` และสคริปต์ที่นำเข้าโมดูลนี้ใช้ `pip install ctranslate2==4.9.2 sentencepiece==0.2.3 numpy==2.5.5` ขั้นตอนแปลในเครื่องต้องวาง `model.bin` ของ M2M-100 ใน `private/jlpt-n1-import/models/m2m100/` โดยสคริปต์ตรวจ SHA-256 กับค่า `PIN` ก่อนโหลดโมเดล [รุ่น M2M-100 ที่ใช้](https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8/tree/71ff251591f41fa743595db5577a144460d77296)
+
 | ขอบเขต | ตำแหน่งและสิ่งที่เก็บ |
 | --- | --- |
 | ต้นฉบับบรรณาธิการสำหรับระดับใหม่ | `content/jlpt-nX/` เก็บเฉพาะข้อมูลที่ต้องเขียนหรือเลือกเองและเผยแพร่ได้ เช่น ความหมายไทย ประโยคที่ตรวจแล้ว การจัดหน่วย และประกาศสิทธิ์ เก็บคำตัดสินเรื่องเซนส์หรือรูปแปรไว้หนึ่งแห่ง |
